@@ -8,7 +8,7 @@ import { evaluatePayment, type Policy } from "./policy.js";
 import {
   addLedger, authenticateAgent, claimPayment, closeStorage, createAgent, createApproval,
   decideApproval, getApproval, getLedger, getPolicy, getSpentToday, initializeStorage,
-  listAgents, listApprovals, persistent, revokeAgent, setApprovalStatus, setPolicy,
+  listAgents, listApprovals, persistent, reserveDailyBudget, revokeAgent, setApprovalStatus, setPolicy,
   updatePayment, updatePaymentRequest,
 } from "./storage.js";
 
@@ -80,7 +80,7 @@ async function executePayment(input: {
   agentId: string | null; approvalId?: string;
 }, res: Response) {
   const policy = await getPolicy();
-  const spentToday = await getSpentToday();
+  const spentToday = await getSpentToday(input.idempotencyKey);
   const decision = evaluatePayment(policy, Number(input.amount), input.recipient, spentToday);
   if (!decision.allowed) {
     await updatePaymentRequest(input.idempotencyKey, "blocked");
@@ -92,6 +92,7 @@ async function executePayment(input: {
     id: input.idempotencyKey, kind: "payment", amount: input.amount,
     status: "pending", createdAt: new Date().toISOString(), agentId: input.agentId ?? undefined,
   });
+  await updatePaymentRequest(input.idempotencyKey, "pending");
   if (input.approvalId) await setApprovalStatus(input.approvalId, "executing");
 
   try {
@@ -232,6 +233,11 @@ app.post("/api/payments", ...credentialMutation, async (req, res) => {
 
     const claimed = await claimPayment(parsed.data.idempotencyKey, parsed.data.invoice, String(parsed.data.amount), parsed.data.recipient, agentId);
     if (!claimed) return res.status(409).json({ error: "This idempotency key has already been used" });
+    const budgetReserved = await reserveDailyBudget(parsed.data.idempotencyKey, policy.dailyLimit);
+    if (!budgetReserved) {
+      await updatePaymentRequest(parsed.data.idempotencyKey, "blocked");
+      return res.status(403).json({ error: "Daily budget would be exceeded, including pending and approval-queued payments" });
+    }
 
     if (parsed.data.amount >= policy.approvalThreshold && currentActor.kind === "agent") {
       const approval = await createApproval(parsed.data.idempotencyKey, parsed.data.invoice, String(parsed.data.amount), parsed.data.recipient, agentId);
