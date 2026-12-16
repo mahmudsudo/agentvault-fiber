@@ -1,6 +1,6 @@
 # AgentVault — Fiber Network Product Hackathon Submission
 
-> Draft submission material. Replace the team placeholders and add real user-validation findings, hosted URL and demo-video URL before submitting. Do not claim customer interviews, production usage or successful Fiber settlement until those have actually happened.
+> Submission-ready draft, with a few owner-only fields still marked for completion. Do not claim customer interviews, production usage or successful Fiber settlement until those have actually happened.
 
 ## Project summary
 
@@ -24,7 +24,7 @@ AgentVault gives each agent a revocable credential and a bounded payment interfa
 
 Agents can autonomously decide when to call tools, but their payment authority should not be delegated to the same model making the task decisions. Developers need a separate deterministic boundary between an agent's request and actual settlement.
 
-This is a problem hypothesis, not a claim that market demand has already been validated. Before submission, speak with agent developers and service providers and record the number of conversations, recurring pain points, existing workarounds and willingness to test or pay.
+**Validation status:** this remains a problem hypothesis. No customer interviews, paid pilots, or willingness-to-pay evidence are recorded in this repository yet. Before submission, add any real conversations you have completed; do not invent interview counts or quotes. If no interviews can be completed before the deadline, disclose that clearly and frame the first 5–10 developer pilot as the validation plan.
 
 ## Why Fiber
 
@@ -54,7 +54,7 @@ Fiber is useful here because it is designed for fast, low-cost off-chain payment
 
 **Implemented in code:** API integration, policy evaluation, PostgreSQL schema and storage layer, credential authentication, approval workflow, dashboard flows and two-node channel/payment scripts.
 
-**Must be demonstrated before claiming complete:** a funded two-node testnet channel, a real payment reaching payer status `Success`, and receiver invoice status `Paid`. The maintainers have not yet recorded that successful live transaction in this repository.
+**Live status at submission preparation:** the hosted API health endpoint has been confirmed successful by the project owner, and GitHub Actions passed install, typecheck, production build and tests on commit `e3bac77172ef7d3aa16711dd317471fce4c4b397`. A real two-node testnet payment is **not yet evidenced**. Before describing the payment flow as demonstrated, record a funded two-node channel, payer status `Success`, and receiver invoice status `Paid`. The dashboard now rejects identical payer/receiver node identities and displays receiver receipt verification separately.
 
 **Known limitations:** recipient labels are caller-provided and are not yet cryptographically bound to the Fiber invoice payee. Agent-specific budgets are not yet independently configurable; the global policy applies to all agents. The app is unaudited and is not custody software.
 
@@ -141,8 +141,11 @@ Record a real session. Do not replace Fiber activity with mocked success states 
 - Team name: [Add team name]
 - Members: [Add names, roles and contact details]
 - Project repository: https://github.com/mahmudsudo/agentvault-fiber
-- Hosted product: [Add actual deployed URL after deployment]
-- Demo video: [Add public/unlisted video URL]
+- Hosted product: https://agentvault-qgdz.onrender.com/
+- API health: https://agentvault-qgdz.onrender.com/api/health (owner-confirmed successful)
+- Demo video: **RECORD AND ADD PUBLIC/UNLISTED URL BEFORE SUBMITTING**
+- Team name and member names: **ADD THE EXACT TEAM/MEMBER DETAILS USED IN CKBOOST**
+- Customer discovery: **ADD ONLY REAL INTERVIEWS/VALIDATION; CURRENTLY NOT RECORDED**
 
 ## Roadmap
 
