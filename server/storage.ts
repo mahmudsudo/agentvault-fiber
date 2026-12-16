@@ -14,7 +14,7 @@ export type LedgerRow = {
 export type AgentRecord = { id: string; name: string; tokenHash: string; active: boolean };
 export type ApprovalRecord = {
   id: string; idempotencyKey: string; invoice: string; amount: string;
-  recipient: string; agentId: string; status: string; createdAt: string;
+  recipient: string; agentId: string | null; status: string; createdAt: string;
 };
 
 const pool = process.env.DATABASE_URL
