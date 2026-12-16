@@ -1,91 +1,206 @@
 # AgentVault
 
-**The financial control plane for autonomous AI agents.** Agents can request Fiber payments, but a deterministic policy layer—not an LLM—checks spending limits before the server asks a Fiber node to execute the payment.
+**The financial control plane for autonomous AI agents.**
 
-## Current implementation
+AgentVault gives software agents narrowly scoped credentials to request Fiber payments. A deterministic policy engine applies spending limits, daily budgets and approval thresholds before the payer node is asked to route a payment. Humans retain control over exceptional payments.
 
-- React dashboard served by the Node API in production.
-- Official `@ckb-ccc/fiber` JavaScript SDK integration for node health, invoice creation, invoice parsing, payment submission and payment-status polling.
-- Invoice payer flow: the server parses the Fiber invoice and checks its currency and encoded amount against the requested amount before evaluating policy.
-- Deterministic checks for vault pause state, positive amount, per-payment ceiling, daily budget and optional recipient allowlist.
-- Bearer-token protection for invoice creation, payments and pause/resume controls. Mutations fail closed when `API_ACCESS_TOKEN` is missing or shorter than 24 characters.
-- CORS origin allowlist, request-body limit and a basic per-IP mutation rate limit.
-- Idempotency-key duplicate protection within the running process. Concurrent requests using the same key are reserved while the payment is being checked.
-- A payment is only reported as successful and counted as spend when Fiber returns `Success`. `Created` and `Inflight` are explicitly treated as pending.
+> Experimental hackathon software. Not audited custody infrastructure. Use testnet funds only.
 
-## Important prototype limitations
+## Product status
 
-This is a hackathon prototype, not audited custody software. The policy, activity ledger, rate-limit counters and idempotency records are currently held in process memory and reset when the server restarts. The demo uses one operator token, not scoped per-agent credentials. The recipient string is an agent label supplied by the caller; it is not yet cryptographically bound to the invoice payee. Human approval workflows, durable PostgreSQL storage, multi-tenant isolation, signed agent credentials and production-grade distributed rate limiting remain future work.
+### Implemented in this repository
 
-Do not use this prototype to custody production funds. Never give an LLM a wallet private key. Fiber itself is the payment-channel network; AgentVault's policy and ledger are application-layer controls, not Fiber smart-contract custody.
+- React dashboard served by the Express API.
+- Separate Fiber receiver and payer RPC clients. The receiver creates invoices; the payer parses and pays them.
+- Fiber payment-status polling and receiver-side invoice receipt lookup after payer success.
+- PostgreSQL-backed policy, agent credentials, ledger, idempotency claims and approval records in production.
+- Independent, revocable agent API credentials. Only SHA-256 hashes of credentials are stored.
+- Deterministic global spending policy: pause, per-payment cap, daily budget, recipient-label restriction and human-approval threshold.
+- Operator approval queue for payments at or above the approval threshold. No Fiber send is issued before approval.
+- Owner-only policy, agent and approval administration.
+- Bearer authentication, CORS origin allowlist, bounded JSON request size and basic per-process rate limiting.
+- Payment status is counted as spend only when Fiber reports `Success`.
 
-## Local development
+### Not yet proven / not included
 
-Use Node.js 22+.
+- No real two-node payment has been executed by the maintainers in this repository yet. A connected testnet setup and successful payment are required before claiming an end-to-end live demo.
+- Agent recipient labels are caller-supplied labels, not cryptographically verified Fiber payee identities. Do not treat the label allowlist as a strong identity control.
+- Agent limits currently inherit the global policy; independent per-agent spending ceilings and scoped recipient policies are a planned hardening step.
+- The local development fallback uses volatile in-memory state. Production refuses to start without PostgreSQL.
+- This is not a smart-contract vault and does not take custody of owner wallet private keys.
+- Human approval is an application-level workflow; it is not a Fiber network feature.
+- No production security audit, multi-tenant isolation review, or independent penetration test has been completed.
 
-1. Copy `.env.example` to `.env`.
-2. Generate a unique token, for example `openssl rand -hex 32`, and set it as `API_ACCESS_TOKEN`.
-3. Set `FIBER_RPC_URL` to your private Fiber node RPC endpoint. The SDK docs use `http://127.0.0.1:8227` as the local example.
-4. Run `npm install`, then `npm run dev`.
+## Architecture
 
-Vite dashboard: http://localhost:5173. API: http://localhost:8787. Paste the same local API token into the operator authorization field in the dashboard. The token is held in page memory only; it is not built into the frontend bundle.
-
-## Fiber integration and real-payment requirements
-
-See the [Fiber JavaScript SDK guide](https://www.fiber.world/docs/build/sdk/js) and [Fiber node repository](https://github.com/nervosnetwork/fiber).
-
-A hosted dashboard does not mean Fiber payments are live. A real payment requires:
-- a running Fiber node reachable by the API server;
-- CKB connectivity and a configured testnet node;
-- a connected peer and a channel in `ChannelReady` state;
-- sufficient channel liquidity and a valid, unexpired invoice from a second Fiber identity.
-
-The Fiber RPC endpoint must remain private and must never be exposed to browser JavaScript or committed to GitHub. Run the Fiber node separately with persistent storage and appropriate network access.
-
-## API
-
-- `GET /api/health`
-- `GET /api/fiber/status`
-- `GET /api/dashboard`
-- `GET /api/payments/:paymentHash` (Bearer token required; refreshes payment state from Fiber)
-- `POST /api/vault/pause`
-- `POST /api/invoices`
-- `POST /api/payments`
-
-All POST routes require `Authorization: Bearer <API_ACCESS_TOKEN>`.
-
-Create invoice:
-
-```json
-{"amountShannons":"100000000","description":"Agent service"}
+```text
+Agent / application
+   |  agent-specific Bearer credential
+   v
+AgentVault API
+   |-- authenticate credential (stored token hash)
+   |-- load global policy from PostgreSQL
+   |-- reserve idempotency key in PostgreSQL
+   |-- evaluate amount, budget, pause and approval threshold
+   |-- wait for operator approval when required
+   |
+   +--> Receiver Fiber node: create invoice / verify paid invoice
+   |
+   +--> Payer Fiber node: parse invoice / send payment / poll status
+   |
+   +--> PostgreSQL: policy, agents, approvals, ledger, payment requests
 ```
 
-Pay invoice:
+Fiber is the actual off-chain payment rail. AgentVault's database and API implement application-layer controls; they do not alter Fiber's channel protocol or provide cryptographic custody.
 
-```json
-{"invoice":"fibt1...","amount":100000000,"recipient":"demo-agent","idempotencyKey":"unique-key-123"}
+## Requirements
+
+- Node.js 22+
+- PostgreSQL for production (local development may omit it)
+- Two Fiber nodes for a meaningful payment demo:
+  - receiver node: creates invoice and checks the invoice receipt;
+  - payer node: parses and pays that invoice.
+- Both nodes must be on the same CKB network, connected to peers and have channels in `ChannelReady` state with sufficient directional liquidity.
+- CKB testnet funds for channel funding and fees.
+
+Official integration guide: https://www.fiber.world/docs/build/sdk/js
+
+## Local setup
+
+1. Clone the repository and install dependencies:
+
+   ```bash
+   npm install
+   cp .env.example .env
+   ```
+
+2. Generate an owner token:
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+   Set it as `API_ACCESS_TOKEN` in `.env`.
+
+3. Set the private RPC endpoints in `.env`:
+
+   ```dotenv
+   FIBER_RECEIVER_RPC_URL=http://127.0.0.1:8227
+   FIBER_PAYER_RPC_URL=http://127.0.0.1:8237
+   ```
+
+   The Fiber RPC endpoints must be reachable by the Node API server and must never be exposed to the browser or public internet. A single endpoint may be used only for a local UI smoke test; it cannot prove a two-party payment.
+
+4. Optional local PostgreSQL:
+
+   ```dotenv
+   DATABASE_URL=postgresql://agentvault:password@127.0.0.1:5432/agentvault
+   DATABASE_SSL=disable
+   ```
+
+   When `DATABASE_URL` is set, AgentVault creates its tables on startup. Without it, development uses volatile memory. `NODE_ENV=production` requires PostgreSQL and startup fails closed if it is missing.
+
+5. Start the app:
+
+   ```bash
+   npm run dev
+   ```
+
+   Vite: http://localhost:5173  
+   API: http://localhost:8787
+
+6. Paste the owner token into the dashboard. Create an agent credential and store it in that agent's secret manager. The plaintext agent token is returned only once.
+
+## Agent API
+
+Every agent call uses its own credential:
+
+```bash
+curl -X POST http://localhost:8787/api/payments \
+  -H "Authorization: Bearer av_agent_YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: your-unique-key" \
+  -d '{
+    "invoice": "fibt1...",
+    "amount": 100000000,
+    "recipient": "service-provider",
+    "idempotencyKey": "your-unique-key"
+  }'
 ```
 
-The amount is in shannons and must exactly match the amount encoded in the invoice. Only CKB-denominated `Fibt` invoices are accepted by this demo flow.
+The amount is in shannons and must exactly match the amount encoded in the Fiber invoice. Only CKB-denominated `Fibt` invoices are accepted by this payment flow.
 
-## CI and deployment
+When the amount reaches the approval threshold, the API returns `202 ApprovalRequired`. The payment is not sent until an owner approves it in the dashboard or through the owner-only approval API.
 
-GitHub Actions runs `npm install`, `npm run typecheck`, `npm run build` and `npm test` on Node.js 22.
+### API routes
 
-Render blueprint settings:
-- Build: `npm install && npm run build`
-- Start: `npm start`
-- Health check: `/api/health`
+| Method | Route | Access |
+|---|---|---|
+| GET | `/api/health` | Public |
+| GET | `/api/fiber/status` | Public status |
+| GET | `/api/dashboard` | Public, redacted |
+| POST | `/api/invoices` | Owner or agent |
+| POST | `/api/payments` | Owner or agent |
+| GET | `/api/payments/:paymentHash` | Owner or agent |
+| GET / PUT | `/api/policy` | Owner |
+| GET / POST / DELETE | `/api/agents` | Owner |
+| GET | `/api/approvals` | Owner |
+| POST | `/api/approvals/:id/approve` | Owner |
+| POST | `/api/approvals/:id/reject` | Owner |
+| POST | `/api/vault/pause` | Owner |
 
-Configure `FIBER_RPC_URL`, `API_ACCESS_TOKEN` and `CORS_ORIGIN` as Render environment variables. Set `CORS_ORIGIN` to the exact deployed dashboard origin. Keep the Fiber node on a separate persistent host or private network; do not run it on an ephemeral web-service filesystem.
+Owner routes require `Authorization: Bearer <API_ACCESS_TOKEN>`. Agent credentials are scoped to payment and invoice routes; they cannot change policy, provision credentials or approve payments.
 
-## Product roadmap
+## Two-node Fiber demo
 
-1. Add PostgreSQL-backed policy, ledger and atomic idempotency records.
-2. Replace the shared operator token with scoped, revocable agent credentials.
-3. Add configurable human approval thresholds and auditable approval events.
-4. Bind agent identities and recipient permissions to verified Fiber invoice payee identities.
-5. Add integration tests against two real Fiber testnet nodes and publish a reproducible payment demo.
+The SDK's documented two-party flow uses separate Fiber SDK clients: Bob creates an invoice and Alice pays it. A channel must reach `ChannelReady` before routing. The API maps this to:
+
+1. Set `FIBER_RECEIVER_RPC_URL` to Bob's node.
+2. Set `FIBER_PAYER_RPC_URL` to Alice's node.
+3. Ensure both nodes are on testnet, peer-connected and funded with ready channel liquidity.
+4. Start AgentVault and verify both node statuses in the dashboard.
+5. Create a small invoice from the receiver node.
+6. Create an agent credential and submit the invoice from the payer side.
+7. Verify the payer payment reaches `Success` and check the receiver invoice status/receipt.
+8. Repeat with a payment above the approval threshold; verify no payment is submitted until owner approval.
+
+The API can create invoices and submit payments, but it cannot provision CKB funds, open channels without the parties' participation, or guarantee route liquidity.
+
+## Deployment
+
+The included `render.yaml` declares:
+- Node web service;
+- Render PostgreSQL database;
+- database connection via Render's `fromDatabase.connectionString`;
+- owner API token generated by Render;
+- private receiver and payer RPC endpoint values supplied by the operator.
+
+Deploy by connecting this repository to Render and applying the Blueprint. Then set `FIBER_RECEIVER_RPC_URL` and `FIBER_PAYER_RPC_URL` to reachable private endpoints for your own Fiber nodes. Set `CORS_ORIGIN` to the actual hosted app origin if it differs from the default. The app intentionally will not start in production without PostgreSQL.
+
+Do not point these RPC variables at public unauthenticated endpoints. Keep Fiber RPC on a private network or protected tunnel.
+
+## Verification
+
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+GitHub Actions runs these commands on Node.js 22 for pushes and pull requests to `main`.
+
+## Security and limitations
+
+- Never give an LLM a wallet private key or owner API token.
+- Agent tokens are random, shown once and stored as SHA-256 hashes. Revoke leaked credentials immediately.
+- Use HTTPS in production.
+- Keep Fiber RPC private; only the API server should reach it.
+- The in-process rate limiter is not distributed. Put a managed edge rate limit in front of the API for production.
+- Recipient labels are currently descriptive policy inputs, not cryptographic payee authentication.
+- Agent spending budgets are currently global-policy constrained but not independently configured per agent.
+- The payment request is durably idempotency-claimed before Fiber execution, but a process crash between claiming and submitting can leave a request requiring manual reconciliation. Never blindly retry an ambiguous payment with a new idempotency key.
+- The database stores application records; it is not the source of truth for Fiber settlement. Always reconcile against Fiber payment status.
+- This prototype is unaudited and is not suitable for production funds.
 
 ## Disclaimer
 
