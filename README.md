@@ -158,8 +158,10 @@ The SDK's documented two-party flow uses separate Fiber SDK clients: Bob creates
 1. Set `FIBER_RECEIVER_RPC_URL` to Bob's node.
 2. Set `FIBER_PAYER_RPC_URL` to Alice's node.
 3. Ensure both nodes are on testnet, peer-connected and funded with ready channel liquidity.
-4. Configure `FIBER_RECEIVER_P2P_ADDRESS` and `FIBER_RECEIVER_PUBKEY` from the receiver node's peer details.\n5. Start AgentVault and verify both node statuses in the dashboard.
-6. Run `npm run fiber:channel` to connect the payer to the receiver, open the channel, accept it from the receiver, and wait for `ChannelReady` on both sides. This operation spends testnet CKB for channel funding.\n7. Create a small invoice from the receiver node.
+4. Configure `FIBER_RECEIVER_P2P_ADDRESS` and `FIBER_RECEIVER_PUBKEY` from the receiver node's peer details.
+5. Start AgentVault and verify both node statuses in the dashboard.
+6. Run `npm run fiber:channel` to connect the payer to the receiver, open the channel, accept it from the receiver, and wait for `ChannelReady` on both sides. This operation spends testnet CKB for channel funding.
+7. Create a small invoice from the receiver node.
 8. Create an agent credential and submit the invoice from the payer side.
 9. Run `npm run fiber:smoke` (with `API_ACCESS_TOKEN` set in the environment) to exercise invoice creation, payer routing, payer status and receiver-side `Paid` receipt.
 10. Repeat with a payment above the approval threshold; verify no payment is submitted until owner approval.
