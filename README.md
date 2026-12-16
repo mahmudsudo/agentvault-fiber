@@ -2,6 +2,11 @@
 
 **The financial control plane for autonomous AI agents.**
 
+**Hosted demo:** https://agentvault-qgdz.onrender.com/  
+**Repository:** https://github.com/mahmudsudo/agentvault-fiber
+
+The hosted API health check has been confirmed successful. Fiber node connectivity and a real two-node payment still require separately provisioned, funded Fiber testnet nodes; the hosted dashboard intentionally reports Fiber as offline until those nodes are configured.
+
 AgentVault gives software agents narrowly scoped credentials to request Fiber payments. A deterministic policy engine applies spending limits, daily budgets and approval thresholds before the payer node is asked to route a payment. Humans retain control over exceptional payments.
 
 > Experimental hackathon software. Not audited custody infrastructure. Use testnet funds only.
