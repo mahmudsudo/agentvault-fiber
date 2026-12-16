@@ -97,7 +97,7 @@ async function executePayment(input: {
   try {
     const result = await payInvoice(input.invoice);
     const status = result.status.toLowerCase();
-    await updatePayment(input.idempotencyKey, status);
+    await updatePayment(input.idempotencyKey, status, result.paymentHash);
     await updatePaymentRequest(input.idempotencyKey, status, result.paymentHash);
     if (input.approvalId) {
       await setApprovalStatus(input.approvalId, result.status === "Success" ? "success" : result.status === "Failed" ? "failed" : "executing");
