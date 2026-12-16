@@ -259,6 +259,11 @@ export async function decideApproval(id: string, decision: "approved" | "rejecte
   return result.rowCount === 1;
 }
 
-export async function setApprovalStatus(id: string, status: "executing" | "success" | "failed") {\n  if (!pool) { const item=fallback.approvals.get(id); if(item) item.status=status; return; }\n  await pool.query("UPDATE approvals SET status=$2 WHERE id=$1", [id,status]);\n}\n\nexport async function closeStorage() {
+export async function setApprovalStatus(id: string, status: "executing" | "success" | "failed") {
+  if (!pool) { const item=fallback.approvals.get(id); if(item) item.status=status; return; }
+  await pool.query("UPDATE approvals SET status=$2 WHERE id=$1", [id,status]);
+}
+
+export async function closeStorage() {
   await pool?.end();
 }
