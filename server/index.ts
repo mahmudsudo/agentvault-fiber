@@ -42,7 +42,7 @@ function requireApiToken(req: Request, res: Response, next: NextFunction) {
   if (!expected || expected.length < 24) {
     return res.status(503).json({ error: "API_ACCESS_TOKEN must be configured (at least 24 characters) before mutations are enabled" });
   }
-  const supplied = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const authorization = req.header("authorization") ?? ""; const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
   const left = Buffer.from(supplied);
   const right = Buffer.from(expected);
   if (left.length !== right.length || !timingSafeEqual(left, right)) {
@@ -105,7 +105,7 @@ app.post("/api/vault/pause", ...authorizeMutation, (req, res) => {
 
 app.post("/api/invoices", ...authorizeMutation, async (req, res) => {
   const body = z.object({
-    amountShannons: z.string().regex(/^\\d+$/).max(30),
+    amountShannons: z.string().regex(/^[0-9]+$/).max(30),
     description: z.string().trim().min(1).max(120),
   }).safeParse(req.body);
   if (!body.success || BigInt(body.success ? body.data.amountShannons : "0") <= 0n) {
