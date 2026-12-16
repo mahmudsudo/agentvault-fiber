@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: agentvault
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: FIBER_RPC_URL
+        sync: false
+      - key: FIBER_NETWORK
+        value: testnet
+      - key: CORS_ORIGIN
+        value: https://agentvault.onrender.com
+      - key: API_ACCESS_TOKEN
+        sync: false
