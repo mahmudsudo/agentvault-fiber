@@ -9,7 +9,7 @@ import { evaluatePayment, type Policy } from "./policy.js";
 import {
   addLedger, authenticateAgent, claimPayment, closeStorage, createAgent, createApproval,
   decideApproval, getApproval, getLedger, getPolicy, getSpentToday, initializeStorage,
-  listAgents, listApprovals, persistent, reserveDailyBudget, revokeAgent, setApprovalStatus, setPolicy,
+  listAgents, listApprovals, persistent, reserveDailyBudget, revokeAgent, setApprovalStatus, setPolicy, storageHealth,
   updatePayment, updatePaymentRequest,
 } from "./storage.js";
 
@@ -125,7 +125,13 @@ async function executePayment(input: {
 }
 
 app.get("/api/health", async (_req, res) => {
-  res.json({ ok: true, service: "agentvault-api", storage: persistent ? "postgresql" : "local-memory" });
+  try {
+    const storage = await storageHealth();
+    if (!storage.ok) return res.status(503).json({ ok: false, service: "agentvault-api", storage: "unavailable" });
+    return res.json({ ok: true, service: "agentvault-api", storage: storage.persistent ? "postgresql" : "local-memory" });
+  } catch {
+    return res.status(503).json({ ok: false, service: "agentvault-api", storage: "unavailable" });
+  }
 });
 app.get("/api/fiber/status", async (_req, res) => {
   try { res.json(await nodeStatus()); }
