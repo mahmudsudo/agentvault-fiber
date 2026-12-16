@@ -168,12 +168,23 @@ export async function addLedger(row: LedgerRow) {
   } else fallback.ledger.push(row);
 }
 
-export async function updatePayment(hash: string, status: string) {
+export async function updatePayment(identifier: string, status: string, paymentHash?: string) {
   if (pool) {
-    await pool.query("UPDATE ledger SET status=$2 WHERE reference=$1", [hash,status.toLowerCase()]);
-    await pool.query("UPDATE payment_requests SET status=$2 WHERE payment_hash=$1", [hash,status.toLowerCase()]);
+    await pool.query(
+      "UPDATE ledger SET status=$2,reference=COALESCE($3,reference) WHERE id=$1 OR reference=$1",
+      [identifier,status.toLowerCase(),paymentHash ?? null],
+    );
+    await pool.query(
+      "UPDATE payment_requests SET status=$2,payment_hash=COALESCE($3,payment_hash) WHERE idempotency_key=$1 OR payment_hash=$1",
+      [identifier,status.toLowerCase(),paymentHash ?? null],
+    );
   } else {
-    for (const row of fallback.ledger) if (row.reference === hash) row.status = status.toLowerCase();
+    for (const row of fallback.ledger) {
+      if (row.id === identifier || row.reference === identifier) {
+        row.status = status.toLowerCase();
+        if (paymentHash) row.reference = paymentHash;
+      }
+    }
   }
 }
 
