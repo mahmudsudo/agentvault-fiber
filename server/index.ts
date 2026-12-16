@@ -284,8 +284,10 @@ app.post("/api/approvals/:id/reject", ...ownerMutation, async (req, res) => {
 });
 
 app.get("/api/payments/:paymentHash", ...credentialMutation, async (req, res) => {
+  const parsedHash = z.string().regex(/^0x[0-9a-fA-F]{64}$/).safeParse(req.params.paymentHash);
+  if (!parsedHash.success) return res.status(400).json({ error: "Invalid Fiber payment hash" });
   try {
-    const result = await getPaymentStatus(req.params.paymentHash);
+    const result = await getPaymentStatus(parsedHash.data);
     await updatePayment(result.paymentHash, result.status);
     res.json(result);
   } catch {
