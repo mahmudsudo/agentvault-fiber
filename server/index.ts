@@ -3,7 +3,7 @@ import cors from "cors";
 import { timingSafeEqual, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { z } from "zod";
-import { createInvoice, inspectInvoice, nodeStatus, payInvoice } from "./fiber.js";
+import { createInvoice, getPaymentStatus, inspectInvoice, nodeStatus, payInvoice } from "./fiber.js";
 import { evaluatePayment, type Policy } from "./policy.js";
 
 const app = express();
@@ -183,6 +183,18 @@ app.post("/api/payments", ...authorizeMutation, async (req, res) => {
     return res.status(502).json({ error: "Fiber could not verify or complete this payment. Check the node, channel liquidity and invoice." });
   } finally {
     inFlightKeys.delete(body.data.idempotencyKey);
+  }
+});
+
+
+app.get("/api/payments/:paymentHash", requireApiToken, async (req, res) => {
+  try {
+    const result = await getPaymentStatus(req.params.paymentHash);
+    const row = ledger.find((entry) => entry.reference === result.paymentHash);
+    if (row) row.status = result.status.toLowerCase();
+    res.json(result);
+  } catch {
+    res.status(502).json({ error: "Could not retrieve payment status from Fiber" });
   }
 });
 
