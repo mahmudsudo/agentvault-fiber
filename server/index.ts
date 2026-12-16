@@ -1,6 +1,7 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import { timingSafeEqual, randomUUID } from "node:crypto";
+import { resolve } from "node:path";
 import { z } from "zod";
 import { createInvoice, inspectInvoice, nodeStatus, payInvoice } from "./fiber.js";
 import { evaluatePayment, type Policy } from "./policy.js";
@@ -36,6 +37,7 @@ type LedgerRow = {
 };
 const ledger: LedgerRow[] = [];
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+const inFlightKeys = new Set<string>();
 
 function requireApiToken(req: Request, res: Response, next: NextFunction) {
   const expected = process.env.API_ACCESS_TOKEN;
@@ -139,10 +141,11 @@ app.post("/api/payments", ...authorizeMutation, async (req, res) => {
   }).safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid payment request" });
 
-  if (ledger.some((row) => row.id === body.data.idempotencyKey)) {
+  if (ledger.some((row) => row.id === body.data.idempotencyKey) || inFlightKeys.has(body.data.idempotencyKey)) {
     return res.status(409).json({ error: "This idempotency key has already been used" });
   }
 
+  inFlightKeys.add(body.data.idempotencyKey);
   try {
     const invoice = await inspectInvoice(body.data.invoice);
     if (invoice.currency !== "Fibt") {
@@ -178,7 +181,14 @@ app.post("/api/payments", ...authorizeMutation, async (req, res) => {
     return res.status(502).json({ ...result, error: result.failedError ?? "Fiber payment failed" });
   } catch {
     return res.status(502).json({ error: "Fiber could not verify or complete this payment. Check the node, channel liquidity and invoice." });
+  } finally {
+    inFlightKeys.delete(body.data.idempotencyKey);
   }
+});
+
+app.use(express.static(resolve(process.cwd(), "dist"), { index: false }));
+app.get("/{*splat}", (_req, res) => {
+  res.sendFile(resolve(process.cwd(), "dist", "index.html"));
 });
 
 app.listen(Number(process.env.PORT ?? 8787), "0.0.0.0", () => {
