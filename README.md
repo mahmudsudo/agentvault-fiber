@@ -67,10 +67,11 @@ Official integration guide: https://www.fiber.world/docs/build/sdk/js
 
 ## Local setup
 
-1. Clone the repository and install dependencies:
+1. Clone the repository and install dependencies. Start the included local PostgreSQL service:
 
    ```bash
    npm install
+   npm run db:up
    cp .env.example .env
    ```
 
@@ -91,10 +92,10 @@ Official integration guide: https://www.fiber.world/docs/build/sdk/js
 
    The Fiber RPC endpoints must be reachable by the Node API server and must never be exposed to the browser or public internet. A single endpoint may be used only for a local UI smoke test; it cannot prove a two-party payment.
 
-4. Optional local PostgreSQL:
+4. The included Compose service exposes local PostgreSQL on port 5432. The example `.env` points to it. If you do not want persistence locally, leave `DATABASE_URL` empty; only development mode supports volatile memory.
 
    ```dotenv
-   DATABASE_URL=postgresql://agentvault:password@127.0.0.1:5432/agentvault
+   DATABASE_URL=postgresql://agentvault:agentvault_dev_only@127.0.0.1:5432/agentvault
    DATABASE_SSL=disable
    ```
 
@@ -189,7 +190,7 @@ npm run build
 npm test
 ```
 
-GitHub Actions runs these commands on Node.js 22 for pushes and pull requests to `main`.
+GitHub Actions runs these commands on Node.js 22 for pushes and pull requests to `main`. Local PostgreSQL can be started with `npm run db:up` and stopped with `npm run db:down`.
 
 ## Security and limitations
 
