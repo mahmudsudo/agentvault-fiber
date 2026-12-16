@@ -217,7 +217,7 @@ export async function updatePaymentRequest(key: string, status: string, paymentH
   );
 }
 
-export async function createApproval(key: string, invoice: string, amount: string, recipient: string, agentId: string) {
+export async function createApproval(key: string, invoice: string, amount: string, recipient: string, agentId: string | null) {
   const approval = {id:randomUUID(),idempotencyKey:key,invoice,amount,recipient,agentId,status:"pending",createdAt:new Date().toISOString()};
   if (pool) {
     await pool.query(
