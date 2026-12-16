@@ -29,6 +29,7 @@ fiber:
   listening_addr: "/ip4/0.0.0.0/tcp/8238"
   chain: testnet
   announce_listening_addr: true
+  auto_accept_channel_ckb_funding_amount: 0
   # Copy the current testnet bootnode_addrs and scripts from the official config reference.
 rpc:
   listening_addr: "127.0.0.1:8237"
