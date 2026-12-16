@@ -329,3 +329,9 @@ export async function setApprovalStatus(id: string, status: "executing" | "succe
 export async function closeStorage() {
   await pool?.end();
 }
+
+export async function storageHealth() {
+  if (!pool) return { ok: process.env.NODE_ENV !== "production", persistent: false };
+  await pool.query("SELECT 1");
+  return { ok: true, persistent: true };
+}
