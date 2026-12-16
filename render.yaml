@@ -2,20 +2,21 @@ databases:
   - name: agentvault-db
     databaseName: agentvault
     user: agentvault
-    plan: basic-256mb
+    plan: free
     region: frankfurt
+
 services:
   - type: web
     name: agentvault
     runtime: node
-    plan: starter
+    plan: free
     region: frankfurt
     buildCommand: npm install --no-audit --no-fund && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: 22
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: DATABASE_SSL
@@ -24,12 +25,6 @@ services:
         fromDatabase:
           name: agentvault-db
           property: connectionString
-      - key: FIBER_RECEIVER_RPC_URL
-        sync: false
-      - key: FIBER_PAYER_RPC_URL
-        sync: false
-      - key: CORS_ORIGIN
-        value: https://agentvault.onrender.com
       - key: API_ACCESS_TOKEN
         generateValue: true
       - key: FIBER_NETWORK
