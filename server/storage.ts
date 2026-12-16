@@ -39,7 +39,7 @@ const fallback = {
   agents: new Map<string, AgentRecord>(),
   approvals: new Map<string, ApprovalRecord>(),
   idempotency: new Set<string>(),
-  paymentRequests: new Map<string, { status: string; paymentHash?: string; amount?: string }>(),
+  paymentRequests: new Map<string, { status: string; paymentHash?: string; amount?: string; createdAt: string }>(),
 };
 
 export const persistent = Boolean(pool);
@@ -214,7 +214,7 @@ export async function getSpentToday(excludeRequestKey?: string): Promise<number>
       row.id !== excludeRequestKey
         ? total + Number(row.amount ?? 0) : total, 0);
     const reservedTotal = [...fallback.paymentRequests.entries()].reduce((total,[key,request]) =>
-      ["claimed","approval_required"].includes(request.status) && key !== excludeRequestKey
+      ["claimed","approval_required"].includes(request.status) && request.createdAt.startsWith(day) && key !== excludeRequestKey
         ? total + Number(request.amount ?? 0) : total, 0);
     return ledgerTotal + reservedTotal;
   }
@@ -252,7 +252,7 @@ export async function claimPayment(key: string, invoice: string, amount: string,
   if (!pool) {
     if (fallback.idempotency.has(key)) return false;
     fallback.idempotency.add(key);
-    fallback.paymentRequests.set(key, { status: "claimed", amount });
+    fallback.paymentRequests.set(key, { status: "claimed", amount, createdAt: new Date().toISOString() });
     return true;
   }
   const result = await pool.query(
