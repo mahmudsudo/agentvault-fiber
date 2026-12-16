@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import BrowserFiberPanel from "./components/BrowserFiberPanel";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Bot, CheckCircle2, CircleDollarSign,
   LockKeyhole, Pause, Play, Plus, Radio, Shield, ShieldAlert, Wallet, UserPlus,
@@ -223,6 +224,8 @@ export default function App() {
         <div className="storage-state"><span className={data?.persistentStorage ? "live" : "offline"} />{data?.persistentStorage ? "PostgreSQL persistence active" : "Local development memory mode"}</div>
         {!data?.mutationsConfigured && <small className="tokenwarning">Mutations are disabled until API_ACCESS_TOKEN is configured on the server.</small>}
       </section>
+
+      <BrowserFiberPanel apiToken={apiToken} />
 
       <section className="content">
         <div className="panel" id="payment">
