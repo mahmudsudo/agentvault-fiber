@@ -39,6 +39,7 @@ const fallback = {
   agents: new Map<string, AgentRecord>(),
   approvals: new Map<string, ApprovalRecord>(),
   idempotency: new Set<string>(),
+  paymentRequests: new Map<string, { status: string; paymentHash?: string }>(),
 };
 
 export const persistent = Boolean(pool);
@@ -212,6 +213,7 @@ export async function claimPayment(key: string, invoice: string, amount: string,
   if (!pool) {
     if (fallback.idempotency.has(key)) return false;
     fallback.idempotency.add(key);
+    fallback.paymentRequests.set(key, { status: "claimed" });
     return true;
   }
   const result = await pool.query(
@@ -226,6 +228,10 @@ export async function updatePaymentRequest(key: string, status: string, paymentH
     "UPDATE payment_requests SET status=$2,payment_hash=COALESCE($3,payment_hash) WHERE idempotency_key=$1",
     [key,status,paymentHash ?? null],
   );
+  else {
+    const request = fallback.paymentRequests.get(key);
+    if (request) { request.status = status; if (paymentHash) request.paymentHash = paymentHash; }
+  }
 }
 
 export async function createApproval(key: string, invoice: string, amount: string, recipient: string, agentId: string | null) {
