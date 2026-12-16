@@ -24,7 +24,7 @@ GET /api/health · GET /api/fiber/status · GET /api/dashboard · POST /api/vaul
 Invoice body: {"amountShannons":"100000000","description":"Agent service"}. Payment body: {"invoice":"...","amount":100000000,"recipient":"recipient-id","idempotencyKey":"unique-key-123"}.
 
 ## Render
-Deploy as one Node web service. Build: npm ci && npm run build. Start: npm start. Configure FIBER_RPC_URL, CORS_ORIGIN and secrets in Render environment settings. Deploy the Fiber node separately with persistent storage and secure private networking; do not use an ephemeral node service.
+Deploy as one Node web service. Build: npm install && npm run build. Start: npm start. Configure FIBER_RPC_URL, CORS_ORIGIN and secrets in Render environment settings. Deploy the Fiber node separately with persistent storage and secure private networking; do not use an ephemeral node service.
 
 ## Security
 Hackathon prototype, not audited software or a custody product. Never give an LLM a wallet private key. Keep Fiber RPC private and require independent human approval before higher-risk payment flows. The application ledger is append-only in this demo process, not an on-chain immutable audit log.
