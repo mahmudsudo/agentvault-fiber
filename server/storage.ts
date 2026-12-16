@@ -186,6 +186,12 @@ export async function updatePayment(identifier: string, status: string, paymentH
         if (paymentHash) row.reference = paymentHash;
       }
     }
+    for (const [key, request] of fallback.paymentRequests) {
+      if (key === identifier || request.paymentHash === identifier) {
+        request.status = status.toLowerCase();
+        if (paymentHash) request.paymentHash = paymentHash;
+      }
+    }
   }
 }
 
