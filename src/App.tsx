@@ -95,17 +95,27 @@ export default function App() {
       }
       if (response.status === 202) {
         let finalStatus = result.status;
+        let receiverReceipt = result.receiverReceipt;
         for (let attempt = 0; attempt < 30 && (finalStatus === "Created" || finalStatus === "Inflight"); attempt += 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 2_000));
           const statusResponse = await fetch("/api/payments/" + encodeURIComponent(result.paymentHash), { headers: { authorization: "Bearer " + apiToken.trim() } });
           if (!statusResponse.ok) break;
           const statusResult = await statusResponse.json();
           finalStatus = statusResult.status;
+          receiverReceipt = statusResult.receiverReceipt ?? receiverReceipt;
           if (finalStatus === "Failed") throw new Error(statusResult.failedError ?? "Fiber payment failed");
         }
-        setNotice(finalStatus === "Success" ? "Fiber payment confirmed: Success · " + result.paymentHash : "Payment remains pending on Fiber. Do not treat it as paid yet.");
+        setNotice(finalStatus === "Success"
+          ? String(receiverReceipt).toLowerCase() === "paid"
+            ? "Fiber settlement verified: payer Success + receiver invoice Paid · " + result.paymentHash
+            : "Payer reports Success, but receiver receipt is " + String(receiverReceipt ?? "not checked") + ". Verify the receiver before claiming end-to-end settlement."
+          : "Payment remains pending on Fiber. Do not treat it as paid yet.");
       } else if (!response.ok) throw new Error(result.error ?? "Payment failed");
-      else setNotice("Fiber payment confirmed: " + result.status + " · " + result.paymentHash);
+      else if (result.status === "Success" && String(result.receiverReceipt).toLowerCase() === "paid") {
+        setNotice("Fiber settlement verified: payer Success + receiver invoice Paid · " + result.paymentHash);
+      } else {
+        setNotice("Payer reports " + result.status + ", but receiver receipt is " + String(result.receiverReceipt ?? "not checked") + ". Verify before claiming end-to-end settlement.");
+      }
       await refresh();
     } catch (error) { setNotice(error instanceof Error ? error.message : "Payment failed"); }
     finally { setBusy(false); }
