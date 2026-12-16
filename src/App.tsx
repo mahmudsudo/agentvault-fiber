@@ -199,7 +199,7 @@ export default function App() {
       {notice && <div className="notice" role="status">{notice}</div>}
 
       <section className="metrics">
-        <article><div className="metriclabel"><Wallet size={16} />DAILY SPEND</div><strong>{money(data?.spentToday ?? 0)}</strong><small>of {money(data?.policy.dailyLimit ?? 500_000_000)} budget</small><div className="progress"><i style={{ width: Math.min(100, ((data?.spentToday ?? 0) / (data?.policy.dailyLimit ?? 500_000_000)) * 100) + "%" }} /></div></article>
+        <article><div className="metriclabel"><Wallet size={16} />DAILY COMMITTED</div><strong>{money(data?.spentToday ?? 0)}</strong><small>of {money(data?.policy.dailyLimit ?? 500_000_000)} budget</small><div className="progress"><i style={{ width: Math.min(100, ((data?.spentToday ?? 0) / (data?.policy.dailyLimit ?? 500_000_000)) * 100) + "%" }} /></div></article>
         <article><div className="metriclabel"><Bot size={16} />ACTIVE AGENTS</div><strong>{String(data?.agentCount ?? 0).padStart(2,"0")}</strong><small>Revocable agent identities</small><span className="smalltag">Scoped credentials</span></article>
         <article><div className="metriclabel"><Radio size={16} />FIBER NETWORK</div><strong>{fiber.connected ? "Online" : "Offline"}</strong><small>{fiber.version ? "Node " + fiber.version : fiber.error ?? "Waiting for both nodes"}</small><span className="smalltag muted">{fiber.peers ?? 0} peers · {fiber.channels ?? 0} channels</span></article>
         <article><div className="metriclabel"><ShieldAlert size={16} />VAULT CONTROL</div><strong>{data?.policy.paused ? "Paused" : "Active"}</strong><small>{data?.pendingApprovals ?? 0} approvals waiting</small><button className={data?.policy.paused ? "resume" : "pause"} disabled={busy || !apiToken.trim()} onClick={() => void pause()}>{data?.policy.paused ? <Play size={13} /> : <Pause size={13} />}{data?.policy.paused ? "Resume vault" : "Pause vault"}</button></article>
@@ -226,7 +226,7 @@ export default function App() {
         <div className="panel">
           <div className="panelhead"><div><div className="eyebrow">AGENT CHECKOUT</div><h2>Pay a Fiber invoice</h2></div><span className="policyicon"><ArrowUpRight size={20} /></span></div>
           <p className="mutedtext">Paste an invoice from a second Fiber identity. The server parses its encoded amount before applying policy and routing payment.</p>
-          <label>Receiver / recipient label</label><input value={recipient} onChange={(event) => setRecipient(event.target.value)} />
+          <label>Recipient label (not verified payee identity)</label><input value={recipient} onChange={(event) => setRecipient(event.target.value)} />
           <label>Invoice amount (shannons)</label><input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="numeric" />
           <label>Fiber invoice</label><textarea value={payerInvoice} onChange={(event) => setPayerInvoice(event.target.value)} placeholder="Paste fibt1… invoice here" rows={3} />
           <button className="primary full" disabled={busy || !fiber.connected || !apiToken.trim() || !payerInvoice.trim()} onClick={() => void pay()}>{busy ? "Submitting…" : <><ArrowUpRight size={16} />Authorize and pay invoice</>}</button>
