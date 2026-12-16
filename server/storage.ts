@@ -197,7 +197,7 @@ export async function getSpentToday(): Promise<number> {
   return Number(result.rows[0]?.total ?? 0);
 }
 
-export async function claimPayment(key: string, invoice: string, amount: string, recipient: string, agentId: string) {
+export async function claimPayment(key: string, invoice: string, amount: string, recipient: string, agentId: string | null) {
   if (!pool) {
     if (fallback.idempotency.has(key)) return false;
     fallback.idempotency.add(key);
@@ -259,6 +259,6 @@ export async function decideApproval(id: string, decision: "approved" | "rejecte
   return result.rowCount === 1;
 }
 
-export async function closeStorage() {
+export async function setApprovalStatus(id: string, status: "executing" | "success" | "failed") {\n  if (!pool) { const item=fallback.approvals.get(id); if(item) item.status=status; return; }\n  await pool.query("UPDATE approvals SET status=$2 WHERE id=$1", [id,status]);\n}\n\nexport async function closeStorage() {
   await pool?.end();
 }
