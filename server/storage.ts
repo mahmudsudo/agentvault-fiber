@@ -39,7 +39,7 @@ const fallback = {
   agents: new Map<string, AgentRecord>(),
   approvals: new Map<string, ApprovalRecord>(),
   idempotency: new Set<string>(),
-  paymentRequests: new Map<string, { status: string; paymentHash?: string }>(),
+  paymentRequests: new Map<string, { status: string; paymentHash?: string; amount?: string }>(),
 };
 
 export const persistent = Boolean(pool);
@@ -204,22 +204,55 @@ export async function getLedger(limit = 30): Promise<LedgerRow[]> {
   return result.rows.map((row) => ({...row, createdAt: new Date(row.createdAt).toISOString()}));
 }
 
-export async function getSpentToday(): Promise<number> {
+export async function getSpentToday(excludeRequestKey?: string): Promise<number> {
   if (!pool) {
     const day = new Date().toISOString().slice(0,10);
-    return fallback.ledger.reduce((total,row) => row.kind==="payment" && row.status==="success" && row.createdAt.startsWith(day) ? total+Number(row.amount ?? 0) : total,0);
+    const ledgerTotal = fallback.ledger.reduce((total,row) =>
+      row.kind === "payment" &&
+      ["success","pending","created","inflight"].includes(row.status) &&
+      row.createdAt.startsWith(day) &&
+      row.id !== excludeRequestKey
+        ? total + Number(row.amount ?? 0) : total, 0);
+    const reservedTotal = [...fallback.paymentRequests.entries()].reduce((total,[key,request]) =>
+      ["claimed","approval_required"].includes(request.status) && key !== excludeRequestKey
+        ? total + Number(request.amount ?? 0) : total, 0);
+    return ledgerTotal + reservedTotal;
   }
   const result = await pool.query(
-    "SELECT COALESCE(SUM(amount),0)::text AS total FROM ledger WHERE kind='payment' AND status='success' AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
+    "SELECT (SELECT COALESCE(SUM(amount),0) FROM ledger WHERE kind='payment' AND status IN ('success','pending','created','inflight') AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AND ($1::text IS NULL OR id <> $1)) + (SELECT COALESCE(SUM(amount),0) FROM payment_requests WHERE status IN ('claimed','approval_required') AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AND ($1::text IS NULL OR idempotency_key <> $1)) AS total",
+    [excludeRequestKey ?? null],
   );
   return Number(result.rows[0]?.total ?? 0);
+}
+
+export async function reserveDailyBudget(key: string, dailyLimit: number): Promise<boolean> {
+  if (!pool) return (await getSpentToday()) <= dailyLimit;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(42001, 1)");
+    const result = await client.query(
+      "SELECT (SELECT COALESCE(SUM(amount),0) FROM ledger WHERE kind='payment' AND status IN ('success','pending','created','inflight') AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') + (SELECT COALESCE(SUM(amount),0) FROM payment_requests WHERE status IN ('claimed','approval_required') AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS total",
+    );
+    const allowed = Number(result.rows[0]?.total ?? 0) <= dailyLimit;
+    if (!allowed) {
+      await client.query("UPDATE payment_requests SET status='blocked' WHERE idempotency_key=$1", [key]);
+    }
+    await client.query("COMMIT");
+    return allowed;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function claimPayment(key: string, invoice: string, amount: string, recipient: string, agentId: string | null) {
   if (!pool) {
     if (fallback.idempotency.has(key)) return false;
     fallback.idempotency.add(key);
-    fallback.paymentRequests.set(key, { status: "claimed" });
+    fallback.paymentRequests.set(key, { status: "claimed", amount });
     return true;
   }
   const result = await pool.query(
