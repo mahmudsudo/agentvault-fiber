@@ -34,6 +34,7 @@ export default function App() {
   const [dailyLimit, setDailyLimit] = useState("500000000");
   const [approvalThreshold, setApprovalThreshold] = useState("50000000");
   const [allowedRecipients, setAllowedRecipients] = useState("");
+  const [policyDirty, setPolicyDirty] = useState(false);
 
   async function refresh() {
     const [dashboardResponse, fiberResponse] = await Promise.all([fetch("/api/dashboard"), fetch("/api/fiber/status")]);
@@ -167,7 +168,7 @@ export default function App() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Policy update failed");
-      await refresh(); setNotice("Spending policy saved to the vault database.");
+      setPolicyDirty(false); await refresh(); setNotice("Spending policy saved to the vault database.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Policy update failed"); }
     finally { setBusy(false); }
   }
@@ -236,10 +237,10 @@ export default function App() {
       <section className="content policycontent">
         <div className="panel">
           <div className="panelhead"><div><div className="eyebrow">AUTONOMOUS SPENDING</div><h2>Deterministic vault policy</h2></div><span className="policyicon"><Shield size={20} /></span></div>
-          <label>Per-payment ceiling (shannons)</label><input value={perPaymentLimit} onChange={(event) => setPerPaymentLimit(event.target.value)} inputMode="numeric" />
-          <label>Daily budget (shannons)</label><input value={dailyLimit} onChange={(event) => setDailyLimit(event.target.value)} inputMode="numeric" />
-          <label>Human approval threshold (shannons)</label><input value={approvalThreshold} onChange={(event) => setApprovalThreshold(event.target.value)} inputMode="numeric" />
-          <label>Allowed recipient labels (one per line; blank means unrestricted)</label><textarea rows={3} value={allowedRecipients} onChange={(event) => setAllowedRecipients(event.target.value)} />
+          <label>Per-payment ceiling (shannons)</label><input value={perPaymentLimit} onChange={(event) => { setPolicyDirty(true); setPerPaymentLimit(event.target.value); }} inputMode="numeric" />
+          <label>Daily budget (shannons)</label><input value={dailyLimit} onChange={(event) => { setPolicyDirty(true); setDailyLimit(event.target.value); }} inputMode="numeric" />
+          <label>Human approval threshold (shannons)</label><input value={approvalThreshold} onChange={(event) => { setPolicyDirty(true); setApprovalThreshold(event.target.value); }} inputMode="numeric" />
+          <label>Allowed recipient labels (one per line; blank means unrestricted)</label><textarea rows={3} value={allowedRecipients} onChange={(event) => { setPolicyDirty(true); setAllowedRecipients(event.target.value); }} />
           <button className="secondary full" disabled={busy || !apiToken.trim()} onClick={() => void savePolicy()}>Save policy</button>
           <div className="policyfoot"><CheckCircle2 size={16} />LLMs cannot override these rules.</div>
         </div>
