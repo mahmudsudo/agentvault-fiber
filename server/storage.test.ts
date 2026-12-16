@@ -1,4 +1,5 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
 import {
   addLedger, authenticateAgent, claimPayment, createAgent, createApproval,
   decideApproval, getApproval, getLedger, getPolicy, initializeStorage,
@@ -30,7 +31,7 @@ describe("AgentVault storage", () => {
   });
 
   it("claims idempotency keys only once", async () => {
-    const key = "storage-test-" + crypto.randomUUID();
+    const key = "storage-test-" + randomUUID();
     expect(await claimPayment(key, "fibt1invoice", "100", "merchant", null)).toBe(true);
     expect(await claimPayment(key, "fibt1invoice", "100", "merchant", null)).toBe(false);
     await updatePaymentRequest(key, "blocked");
@@ -38,8 +39,8 @@ describe("AgentVault storage", () => {
 
 
   it("reserves daily budget against pending and approval-queued requests", async () => {
-    const first = "budget-test-a-" + crypto.randomUUID();
-    const second = "budget-test-b-" + crypto.randomUUID();
+    const first = "budget-test-a-" + randomUUID();
+    const second = "budget-test-b-" + randomUUID();
     await claimPayment(first, "fibt1invoice", "1000", "merchant", null);
     expect(await reserveDailyBudget(first, 1500)).toBe(true);
     await updatePaymentRequest(first, "approval_required");
@@ -49,7 +50,7 @@ describe("AgentVault storage", () => {
   });
 
   it("records and decides human approvals exactly once", async () => {
-    const key = "approval-test-" + crypto.randomUUID();
+    const key = "approval-test-" + randomUUID();
     await claimPayment(key, "fibt1invoice", "100", "merchant", null);
     const approval = await createApproval(key, "fibt1invoice", "100", "merchant", null);
     expect((await getApproval(approval.id))?.status).toBe("pending");
@@ -60,7 +61,7 @@ describe("AgentVault storage", () => {
   });
 
   it("links a Fiber payment hash to its durable ledger event", async () => {
-    const id = "ledger-test-" + crypto.randomUUID();
+    const id = "ledger-test-" + randomUUID();
     await addLedger({ id, kind: "payment", amount: "100", status: "pending", createdAt: new Date().toISOString() });
     const hash = "0x" + "a".repeat(64);
     await updatePayment(id, "Success", hash);
