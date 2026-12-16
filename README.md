@@ -152,7 +152,9 @@ When the amount reaches the approval threshold, the API returns `202 ApprovalReq
 
 Owner routes require `Authorization: Bearer <API_ACCESS_TOKEN>`. Agent credentials are scoped to payment and invoice routes; they cannot change policy, provision credentials or approve payments.
 
-See [FIBER_NODE_SETUP.md](./FIBER_NODE_SETUP.md) for native node configuration, private RPC, testnet funding and channel setup details.\n\n## Two-node Fiber demo
+See [FIBER_NODE_SETUP.md](./FIBER_NODE_SETUP.md) for native node configuration, private RPC, testnet funding and channel setup details.
+
+## Two-node Fiber demo
 
 The SDK's documented two-party flow uses separate Fiber SDK clients: Bob creates an invoice and Alice pays it. A channel must reach `ChannelReady` before routing. The API maps this to:
 
