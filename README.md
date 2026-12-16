@@ -47,6 +47,7 @@ The Fiber RPC endpoint must remain private and must never be exposed to browser 
 - `GET /api/health`
 - `GET /api/fiber/status`
 - `GET /api/dashboard`
+- `GET /api/payments/:paymentHash` (Bearer token required; refreshes payment state from Fiber)
 - `POST /api/vault/pause`
 - `POST /api/invoices`
 - `POST /api/payments`
