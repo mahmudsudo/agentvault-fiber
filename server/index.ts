@@ -5,12 +5,17 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { createInvoice, getPaymentStatus, inspectInvoice, nodeStatus, payInvoice } from "./fiber.js";
 import { evaluatePayment, type Policy } from "./policy.js";
+import {
+  addLedger, authenticateAgent, claimPayment, closeStorage, createAgent, createApproval,
+  decideApproval, getApproval, getLedger, getPolicy, getSpentToday, initializeStorage,
+  listAgents, listApprovals, persistent, revokeAgent, setApprovalStatus, setPolicy,
+  updatePayment, updatePaymentRequest,
+} from "./storage.js";
 
+type Actor = { kind: "owner" } | { kind: "agent"; id: string; name: string };
 const app = express();
 const allowedOrigins = (process.env.CORS_ORIGIN ?? "http://localhost:5173,http://127.0.0.1:5173")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+  .split(",").map((origin) => origin.trim()).filter(Boolean);
 
 app.use(cors({
   origin(origin, callback) {
@@ -20,39 +25,41 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "32kb" }));
 
-const policy: Policy = {
-  perPaymentLimit: 100_000_000,
-  dailyLimit: 500_000_000,
-  allowedRecipients: [],
-  paused: false,
-};
-
-type LedgerRow = {
-  id: string;
-  kind: string;
-  amount?: string;
-  status: string;
-  reference?: string;
-  createdAt: string;
-};
-const ledger: LedgerRow[] = [];
-const rateBuckets = new Map<string, { count: number; resetAt: number }>();
-const inFlightKeys = new Set<string>();
-
-function requireApiToken(req: Request, res: Response, next: NextFunction) {
-  const expected = process.env.API_ACCESS_TOKEN;
-  if (!expected || expected.length < 24) {
-    return res.status(503).json({ error: "API_ACCESS_TOKEN must be configured (at least 24 characters) before mutations are enabled" });
+function suppliedToken(req: Request) {
+  const header = req.header("authorization") ?? "";
+  return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+}
+function ownerTokenValid(token: string) {
+  const expected = process.env.API_ACCESS_TOKEN ?? "";
+  if (expected.length < 24 || token.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+}
+async function requireCredential(req: Request, res: Response, next: NextFunction) {
+  const token = suppliedToken(req);
+  if (!token) return res.status(401).json({ error: "Bearer token required" });
+  if (ownerTokenValid(token)) {
+    res.locals.actor = { kind: "owner" } satisfies Actor;
+    return next();
   }
-  const authorization = req.header("authorization") ?? ""; const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  const left = Buffer.from(supplied);
-  const right = Buffer.from(expected);
-  if (left.length !== right.length || !timingSafeEqual(left, right)) {
-    return res.status(401).json({ error: "A valid Bearer token is required" });
+  try {
+    const agent = await authenticateAgent(token);
+    if (!agent) return res.status(401).json({ error: "Invalid or revoked agent credential" });
+    res.locals.actor = { kind: "agent", id: agent.id, name: agent.name } satisfies Actor;
+    return next();
+  } catch {
+    return res.status(503).json({ error: "Credential store unavailable" });
   }
+}
+function requireOwner(req: Request, res: Response, next: NextFunction) {
+  if (!ownerTokenValid(suppliedToken(req))) return res.status(403).json({ error: "Owner authorization required" });
+  res.locals.actor = { kind: "owner" } satisfies Actor;
   return next();
 }
+function actor(res: Response): Actor {
+  return res.locals.actor as Actor;
+}
 
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 function mutationRateLimit(req: Request, res: Response, next: NextFunction) {
   const now = Date.now();
   const key = req.ip ?? req.socket.remoteAddress ?? "unknown";
@@ -61,151 +68,244 @@ function mutationRateLimit(req: Request, res: Response, next: NextFunction) {
     rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
     return next();
   }
-  if (current.count >= 30) {
-    return res.status(429).json({ error: "Too many mutation requests. Try again in one minute." });
-  }
+  if (current.count >= 30) return res.status(429).json({ error: "Too many mutation requests. Try again in one minute." });
   current.count += 1;
   return next();
 }
+const ownerMutation = [mutationRateLimit, requireOwner];
+const credentialMutation = [mutationRateLimit, requireCredential];
 
-const authorizeMutation = [mutationRateLimit, requireApiToken];
+async function executePayment(input: {
+  invoice: string; amount: string; recipient: string; idempotencyKey: string;
+  agentId: string | null; approvalId?: string;
+}, res: Response) {
+  const policy = await getPolicy();
+  const spentToday = await getSpentToday();
+  const decision = evaluatePayment(policy, Number(input.amount), input.recipient, spentToday);
+  if (!decision.allowed) {
+    await updatePaymentRequest(input.idempotencyKey, "blocked");
+    if (input.approvalId) await setApprovalStatus(input.approvalId, "failed");
+    return res.status(403).json({ error: decision.reason });
+  }
 
-function getSpentToday() {
-  const today = new Date().toISOString().slice(0, 10);
-  return ledger.reduce((total, row) => {
-    if (row.kind !== "payment" || row.status !== "success" || !row.amount) return total;
-    if (!row.createdAt.startsWith(today)) return total;
-    return total + Number(row.amount);
-  }, 0);
+  await addLedger({
+    id: input.idempotencyKey, kind: "payment", amount: input.amount,
+    status: "pending", createdAt: new Date().toISOString(), agentId: input.agentId ?? undefined,
+  });
+  if (input.approvalId) await setApprovalStatus(input.approvalId, "executing");
+
+  try {
+    const result = await payInvoice(input.invoice);
+    const status = result.status.toLowerCase();
+    await updatePayment(input.idempotencyKey, status);
+    await updatePaymentRequest(input.idempotencyKey, status, result.paymentHash);
+    if (input.approvalId) {
+      await setApprovalStatus(input.approvalId, result.status === "Success" ? "success" : result.status === "Failed" ? "failed" : "executing");
+    }
+    if (result.status === "Success") {
+      return res.json({
+        ...result,
+        policy: decision,
+        payerConfirmed: true,
+        receiverReceipt: result.receiverReceipt ?? "not_checked",
+      });
+    }
+    if (result.status === "Created" || result.status === "Inflight") {
+      return res.status(202).json({ ...result, message: "Payment is still routing. It is not yet confirmed as complete." });
+    }
+    return res.status(502).json({ ...result, error: result.failedError ?? "Fiber payment failed" });
+  } catch {
+    await updatePayment(input.idempotencyKey, "failed");
+    await updatePaymentRequest(input.idempotencyKey, "failed");
+    if (input.approvalId) await setApprovalStatus(input.approvalId, "failed");
+    return res.status(502).json({ error: "Fiber could not complete this payment. Check node connectivity, channel readiness and liquidity." });
+  }
 }
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, service: "agentvault-api" }));
-
+app.get("/api/health", async (_req, res) => {
+  res.json({ ok: true, service: "agentvault-api", storage: persistent ? "postgresql" : "local-memory" });
+});
 app.get("/api/fiber/status", async (_req, res) => {
+  try { res.json(await nodeStatus()); }
+  catch { res.status(503).json({ connected: false, error: "Receiver or payer Fiber node unavailable" }); }
+});
+app.get("/api/dashboard", async (_req, res) => {
   try {
-    res.json(await nodeStatus());
+    const [policy, spentToday, rows, agents, approvals] = await Promise.all([
+      getPolicy(), getSpentToday(), getLedger(20), listAgents(), listApprovals(),
+    ]);
+    res.json({
+      policy, spentToday,
+      ledger: rows.map(({ reference: _reference, ...row }) => row),
+      agentCount: agents.filter((item: any) => item.active).length,
+      pendingApprovals: approvals.filter((item) => item.status === "pending").length,
+      mutationsConfigured: Boolean(process.env.API_ACCESS_TOKEN && process.env.API_ACCESS_TOKEN.length >= 24),
+      persistentStorage: persistent,
+    });
   } catch {
-    res.status(503).json({ connected: false, error: "Fiber node unavailable or not configured" });
+    res.status(503).json({ error: "Vault storage unavailable" });
   }
 });
 
-app.get("/api/dashboard", (_req, res) => {
-  res.json({
-    policy,
-    spentToday: getSpentToday(),
-    ledger: ledger.slice(-20).reverse(),
-    mutationsConfigured: Boolean(process.env.API_ACCESS_TOKEN && process.env.API_ACCESS_TOKEN.length >= 24),
+app.get("/api/policy", requireOwner, async (_req, res) => res.json(await getPolicy()));
+app.put("/api/policy", ...ownerMutation, async (req, res) => {
+  const schema = z.object({
+    perPaymentLimit: z.number().int().positive().safe(),
+    dailyLimit: z.number().int().positive().safe(),
+    approvalThreshold: z.number().int().nonnegative().safe(),
+    allowedRecipients: z.array(z.string().trim().min(1).max(128)).max(100),
+    paused: z.boolean(),
   });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid policy values" });
+  if (parsed.data.perPaymentLimit > parsed.data.dailyLimit) {
+    return res.status(400).json({ error: "Per-payment limit cannot exceed daily budget" });
+  }
+  await setPolicy(parsed.data);
+  res.json(parsed.data);
 });
 
-app.post("/api/vault/pause", ...authorizeMutation, (req, res) => {
-  const body = z.object({ paused: z.boolean() }).safeParse(req.body);
-  if (!body.success) return res.status(400).json({ error: "paused must be a boolean" });
-  policy.paused = body.data.paused;
+app.get("/api/agents", requireOwner, async (_req, res) => res.json(await listAgents()));
+app.post("/api/agents", ...ownerMutation, async (req, res) => {
+  const parsed = z.object({ name: z.string().trim().min(2).max(80) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Agent name must be 2–80 characters" });
+  const created = await createAgent(parsed.data.name);
+  res.status(201).json({ ...created, warning: "Copy this credential now. It is shown only once." });
+});
+app.delete("/api/agents/:id", ...ownerMutation, async (req, res) => {
+  const id = z.string().uuid().safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ error: "Invalid agent id" });
+  const revoked = await revokeAgent(id.data);
+  res.status(revoked ? 200 : 404).json({ revoked });
+});
+
+app.post("/api/vault/pause", ...ownerMutation, async (req, res) => {
+  const parsed = z.object({ paused: z.boolean() }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "paused must be a boolean" });
+  const policy = await getPolicy();
+  policy.paused = parsed.data.paused;
+  await setPolicy(policy);
   res.json({ paused: policy.paused });
 });
 
-app.post("/api/invoices", ...authorizeMutation, async (req, res) => {
-  const body = z.object({
+app.post("/api/invoices", ...credentialMutation, async (req, res) => {
+  const parsed = z.object({
     amountShannons: z.string().regex(/^[0-9]+$/).max(30),
     description: z.string().trim().min(1).max(120),
   }).safeParse(req.body);
-  if (!body.success || BigInt(body.success ? body.data.amountShannons : "0") <= 0n) {
+  if (!parsed.success || BigInt(parsed.success ? parsed.data.amountShannons : "0") <= 0n) {
     return res.status(400).json({ error: "Provide a positive integer amount in shannons and a short description" });
   }
   try {
-    const result = await createInvoice(body.data.amountShannons, body.data.description);
-    ledger.push({
-      id: randomUUID(),
-      kind: "invoice",
-      amount: body.data.amountShannons,
-      status: "created",
-      reference: result.invoiceAddress,
-      createdAt: new Date().toISOString(),
+    const result = await createInvoice(parsed.data.amountShannons, parsed.data.description);
+    await addLedger({
+      id: randomUUID(), kind: "invoice", amount: parsed.data.amountShannons,
+      status: "created", reference: result.invoiceAddress, createdAt: new Date().toISOString(),
+      agentId: actor(res).kind === "agent" ? (actor(res) as Extract<Actor,{kind:"agent"}>).id : undefined,
     });
-    return res.json({
-      invoiceAddress: result.invoiceAddress,
-      paymentHash: result.invoice.data.paymentHash,
-    });
+    res.json({ invoiceAddress: result.invoiceAddress, paymentHash: result.invoice.data.paymentHash });
   } catch {
-    return res.status(502).json({ error: "Fiber invoice creation failed. Check node connectivity and invoice settings." });
+    res.status(502).json({ error: "Fiber invoice creation failed. Verify receiver node and network settings." });
   }
 });
 
-app.post("/api/payments", ...authorizeMutation, async (req, res) => {
-  const body = z.object({
+app.post("/api/payments", ...credentialMutation, async (req, res) => {
+  const parsed = z.object({
     invoice: z.string().trim().min(10).max(10_000),
     amount: z.number().int().positive().safe(),
     recipient: z.string().trim().min(1).max(128),
     idempotencyKey: z.string().min(8).max(100),
   }).safeParse(req.body);
-  if (!body.success) return res.status(400).json({ error: "Invalid payment request" });
+  if (!parsed.success) return res.status(400).json({ error: "Invalid payment request" });
+  const currentActor = actor(res);
+  const agentId = currentActor.kind === "agent" ? currentActor.id : null;
 
-  if (ledger.some((row) => row.id === body.data.idempotencyKey) || inFlightKeys.has(body.data.idempotencyKey)) {
-    return res.status(409).json({ error: "This idempotency key has already been used" });
-  }
-
-  inFlightKeys.add(body.data.idempotencyKey);
   try {
-    const invoice = await inspectInvoice(body.data.invoice);
-    if (invoice.currency !== "Fibt") {
-      return res.status(400).json({ error: "Only Fiber CKB invoices (Fibt) are supported" });
-    }
-    if (BigInt(invoice.amountShannons) !== BigInt(body.data.amount)) {
+    const invoice = await inspectInvoice(parsed.data.invoice);
+    if (invoice.currency !== "Fibt") return res.status(400).json({ error: "Only CKB-denominated Fibt invoices are supported" });
+    if (BigInt(invoice.amountShannons) !== BigInt(parsed.data.amount)) {
       return res.status(400).json({ error: "Entered amount does not match the amount encoded in the Fiber invoice" });
     }
-
-    const spentToday = getSpentToday();
-    const decision = evaluatePayment(policy, body.data.amount, body.data.recipient, spentToday);
+    const policy = await getPolicy();
+    const decision = evaluatePayment(policy, parsed.data.amount, parsed.data.recipient, await getSpentToday());
     if (!decision.allowed) return res.status(403).json({ error: decision.reason });
 
-    const row: LedgerRow = {
-      id: body.data.idempotencyKey,
-      kind: "payment",
-      amount: String(body.data.amount),
-      status: "pending",
-      reference: invoice.amountShannons,
-      createdAt: new Date().toISOString(),
-    };
-    ledger.push(row);
+    const claimed = await claimPayment(parsed.data.idempotencyKey, parsed.data.invoice, String(parsed.data.amount), parsed.data.recipient, agentId);
+    if (!claimed) return res.status(409).json({ error: "This idempotency key has already been used" });
 
-    const result = await payInvoice(body.data.invoice);
-    row.status = result.status.toLowerCase();
-    row.reference = result.paymentHash;
-    if (result.status === "Success") {
-      return res.json({ ...result, policy: decision });
+    if (parsed.data.amount >= policy.approvalThreshold && currentActor.kind === "agent") {
+      const approval = await createApproval(parsed.data.idempotencyKey, parsed.data.invoice, String(parsed.data.amount), parsed.data.recipient, agentId);
+      await updatePaymentRequest(parsed.data.idempotencyKey, "approval_required");
+      return res.status(202).json({ status: "ApprovalRequired", approvalId: approval.id, message: "This payment requires operator approval before Fiber execution." });
     }
-    if (result.status === "Created" || result.status === "Inflight") {
-      return res.status(202).json({ ...result, message: "Payment is still routing. Refresh status before treating it as complete." });
+    if (parsed.data.amount >= policy.approvalThreshold && currentActor.kind === "owner") {
+      const approval = await createApproval(parsed.data.idempotencyKey, parsed.data.invoice, String(parsed.data.amount), parsed.data.recipient, null);
+      await updatePaymentRequest(parsed.data.idempotencyKey, "approval_required");
+      return res.status(202).json({ status: "ApprovalRequired", approvalId: approval.id, message: "This payment is queued for explicit operator approval." });
     }
-    return res.status(502).json({ ...result, error: result.failedError ?? "Fiber payment failed" });
+    return executePayment({
+      invoice: parsed.data.invoice, amount: String(parsed.data.amount), recipient: parsed.data.recipient,
+      idempotencyKey: parsed.data.idempotencyKey, agentId,
+    }, res);
   } catch {
-    return res.status(502).json({ error: "Fiber could not verify or complete this payment. Check the node, channel liquidity and invoice." });
-  } finally {
-    inFlightKeys.delete(body.data.idempotencyKey);
+    return res.status(502).json({ error: "Fiber could not parse the invoice or vault storage is unavailable." });
   }
 });
 
+app.get("/api/approvals", requireOwner, async (_req, res) => res.json(await listApprovals()));
+app.post("/api/approvals/:id/approve", ...ownerMutation, async (req, res) => {
+  const parsedId = z.string().uuid().safeParse(req.params.id);
+  if (!parsedId.success) return res.status(400).json({ error: "Invalid approval id" });
+  const approval = await getApproval(parsedId.data);
+  if (!approval || approval.status !== "pending") return res.status(404).json({ error: "Pending approval not found" });
+  const changed = await decideApproval(approval.id, "approved");
+  if (!changed) return res.status(409).json({ error: "Approval has already been decided" });
+  return executePayment({
+    invoice: approval.invoice, amount: approval.amount, recipient: approval.recipient,
+    idempotencyKey: approval.idempotencyKey, agentId: approval.agentId, approvalId: approval.id,
+  }, res);
+});
+app.post("/api/approvals/:id/reject", ...ownerMutation, async (req, res) => {
+  const parsedId = z.string().uuid().safeParse(req.params.id);
+  if (!parsedId.success) return res.status(400).json({ error: "Invalid approval id" });
+  const approval = await getApproval(parsedId.data);
+  if (!approval || approval.status !== "pending") return res.status(404).json({ error: "Pending approval not found" });
+  const changed = await decideApproval(approval.id, "rejected");
+  if (!changed) return res.status(409).json({ error: "Approval has already been decided" });
+  await updatePaymentRequest(approval.idempotencyKey, "rejected");
+  res.json({ status: "rejected" });
+});
 
-app.get("/api/payments/:paymentHash", requireApiToken, async (req, res) => {
+app.get("/api/payments/:paymentHash", ...credentialMutation, async (req, res) => {
   try {
     const result = await getPaymentStatus(req.params.paymentHash);
-    const row = ledger.find((entry) => entry.reference === result.paymentHash);
-    if (row) row.status = result.status.toLowerCase();
+    await updatePayment(result.paymentHash, result.status);
     res.json(result);
   } catch {
-    res.status(502).json({ error: "Could not retrieve payment status from Fiber" });
+    res.status(502).json({ error: "Could not retrieve payment status from the payer Fiber node" });
   }
 });
 
 app.use(express.static(resolve(process.cwd(), "dist"), { index: false }));
-app.get("/{*splat}", (_req, res) => {
-  res.sendFile(resolve(process.cwd(), "dist", "index.html"));
+app.get("/{*splat}", (_req, res) => res.sendFile(resolve(process.cwd(), "dist", "index.html")));
+app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  const message = error instanceof Error ? error.message : "Unexpected server error";
+  res.status(500).json({ error: message });
 });
 
-app.listen(Number(process.env.PORT ?? 8787), "0.0.0.0", () => {
-  console.log("AgentVault API listening");
-  if (!process.env.API_ACCESS_TOKEN || process.env.API_ACCESS_TOKEN.length < 24) {
-    console.warn("Mutating API routes are disabled until API_ACCESS_TOKEN is configured (minimum 24 characters).");
-  }
+async function main() {
+  await initializeStorage();
+  const server = app.listen(Number(process.env.PORT ?? 8787), "0.0.0.0", () => {
+    console.log("AgentVault API listening; storage:", persistent ? "PostgreSQL" : "local memory (development only)");
+    if (!process.env.API_ACCESS_TOKEN || process.env.API_ACCESS_TOKEN.length < 24) {
+      console.warn("Owner mutations are disabled until API_ACCESS_TOKEN is configured (minimum 24 characters).");
+    }
+  });
+  const shutdown = () => server.close(() => { void closeStorage().finally(() => process.exit(0)); });
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+}
+void main().catch((error) => {
+  console.error("AgentVault startup failed:", error);
+  process.exit(1);
 });
