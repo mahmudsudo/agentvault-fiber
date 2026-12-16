@@ -18,12 +18,20 @@ const app = express();
 const allowedOrigins = (process.env.CORS_ORIGIN ?? "http://localhost:5173,http://127.0.0.1:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error("Origin is not allowed by AgentVault CORS policy"));
-  },
-}));
+app.use((req, res, next) => {
+  const origin = req.header("Origin");
+  if (!origin) return next();
+  let sameOrigin = false;
+  try {
+    sameOrigin = new URL(origin).host === req.get("host");
+  } catch {
+    return res.status(403).json({ error: "Invalid request origin" });
+  }
+  if (sameOrigin || allowedOrigins.includes(origin)) {
+    return cors({ origin: true })(req, res, next);
+  }
+  return res.status(403).json({ error: "Origin is not allowed by AgentVault CORS policy" });
+});
 app.use(express.json({ limit: "32kb" }));
 
 function suppliedToken(req: Request) {
