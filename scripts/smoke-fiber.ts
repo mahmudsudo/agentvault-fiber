@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { FiberSDK } from "@ckb-ccc/fiber";
 import { randomUUID } from "node:crypto";
 
