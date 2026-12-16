@@ -1,23 +1,32 @@
 import { FiberSDK } from "@ckb-ccc/fiber";
 
-let client: FiberSDK | undefined;
+let receiverClient: FiberSDK | undefined;
+let payerClient: FiberSDK | undefined;
 
-function sdk(): FiberSDK {
-  const endpoint = process.env.FIBER_RPC_URL;
-  if (!endpoint) throw new Error("FIBER_RPC_URL is not configured");
-  if (!client) client = new FiberSDK({ endpoint, timeout: 15_000 });
-  return client;
+function receiver(): FiberSDK {
+  const endpoint = process.env.FIBER_RECEIVER_RPC_URL ?? process.env.FIBER_RPC_URL;
+  if (!endpoint) throw new Error("FIBER_RECEIVER_RPC_URL is not configured");
+  if (!receiverClient) receiverClient = new FiberSDK({ endpoint, timeout: 15_000 });
+  return receiverClient;
+}
+function payer(): FiberSDK {
+  const endpoint = process.env.FIBER_PAYER_RPC_URL ?? process.env.FIBER_RPC_URL;
+  if (!endpoint) throw new Error("FIBER_PAYER_RPC_URL is not configured");
+  if (!payerClient) payerClient = new FiberSDK({ endpoint, timeout: 15_000 });
+  return payerClient;
 }
 
 export async function nodeStatus() {
-  const info = await sdk().getNodeInfo();
+  const [receiveInfo, payInfo] = await Promise.all([receiver().getNodeInfo(), payer().getNodeInfo()]);
   return {
     connected: true,
-    version: info.version,
-    pubkey: info.pubkey,
-    peers: info.peersCount,
-    channels: info.channelCount,
-    pendingChannels: info.pendingChannelCount,
+    receiver: { version: receiveInfo.version, pubkey: receiveInfo.pubkey, peers: receiveInfo.peersCount, channels: receiveInfo.channelCount, pendingChannels: receiveInfo.pendingChannelCount },
+    payer: { version: payInfo.version, pubkey: payInfo.pubkey, peers: payInfo.peersCount, channels: payInfo.channelCount, pendingChannels: payInfo.pendingChannelCount },
+    version: payInfo.version,
+    pubkey: payInfo.pubkey,
+    peers: payInfo.peersCount,
+    channels: payInfo.channelCount,
+    pendingChannels: payInfo.pendingChannelCount,
   };
 }
 
@@ -30,7 +39,7 @@ export async function createInvoice(amountShannons: string, description: string)
     Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
       byte.toString(16).padStart(2, "0"),
     ).join("");
-  return sdk().newInvoice({
+  return receiver().newInvoice({
     amount: "0x" + BigInt(amountShannons).toString(16),
     currency: "Fibt",
     paymentPreimage,
@@ -42,52 +51,48 @@ export async function createInvoice(amountShannons: string, description: string)
 
 export async function inspectInvoice(invoice: string) {
   if (!invoice.trim()) throw new Error("Invoice is required");
-  const parsed = await sdk().parseInvoice({ invoice: invoice.trim() });
+  const parsed = await payer().parseInvoice({ invoice: invoice.trim() });
   if (parsed.amount === undefined || parsed.amount === null) {
     throw new Error("Amountless invoices are not supported by this policy flow");
   }
   const rawAmount = String(parsed.amount);
   let amountShannons: bigint;
-  try {
-    amountShannons = BigInt(rawAmount);
-  } catch {
-    throw new Error("Fiber returned an invalid invoice amount");
-  }
+  try { amountShannons = BigInt(rawAmount); }
+  catch { throw new Error("Fiber returned an invalid invoice amount"); }
   if (amountShannons <= 0n) throw new Error("Invoice amount must be positive");
-  return { amountShannons: amountShannons.toString(), currency: parsed.currency };
+  return { amountShannons: amountShannons.toString(), currency: parsed.currency, paymentHash: parsed.data.paymentHash };
 }
 
 export async function payInvoice(invoice: string) {
-  if (!invoice.trim()) throw new Error("Invoice is required");
-  const parsed = await sdk().parseInvoice({ invoice: invoice.trim() });
-  const submitted = await sdk().sendPayment({ invoice: invoice.trim() });
+  const parsed = await payer().parseInvoice({ invoice: invoice.trim() });
+  const submitted = await payer().sendPayment({ invoice: invoice.trim() });
   let current = submitted;
   const deadline = Date.now() + 60_000;
-  while (
-    (current.status === "Created" || current.status === "Inflight") &&
-    Date.now() < deadline
-  ) {
+  while ((current.status === "Created" || current.status === "Inflight") && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 1_500));
-    current = await sdk().getPayment({ paymentHash: submitted.paymentHash });
+    current = await payer().getPayment({ paymentHash: submitted.paymentHash });
+  }
+  let receiverReceipt: string | undefined;
+  if (current.status === "Success") {
+    try {
+      const receipt = await receiver().getInvoice({ paymentHash: parsed.data.paymentHash });
+      receiverReceipt = String(receipt.status);
+    } catch {
+      receiverReceipt = "unavailable";
+    }
   }
   return {
     paymentHash: current.paymentHash,
     status: current.status,
     fee: current.fee,
     failedError: current.failedError,
-    invoice: { amount: parsed.amount, currency: parsed.currency },
+    receiverReceipt,
+    invoice: { amount: parsed.amount, currency: parsed.currency, paymentHash: parsed.data.paymentHash },
   };
 }
 
 export async function getPaymentStatus(paymentHash: string) {
-  if (!/^0x[0-9a-fA-F]{64}$/.test(paymentHash)) {
-    throw new Error("Invalid Fiber payment hash");
-  }
-  const payment = await sdk().getPayment({ paymentHash });
-  return {
-    paymentHash: payment.paymentHash,
-    status: payment.status,
-    fee: payment.fee,
-    failedError: payment.failedError,
-  };
+  if (!/^0x[0-9a-fA-F]{64}$/.test(paymentHash)) throw new Error("Invalid Fiber payment hash");
+  const payment = await payer().getPayment({ paymentHash });
+  return { paymentHash: payment.paymentHash, status: payment.status, fee: payment.fee, failedError: payment.failedError };
 }
