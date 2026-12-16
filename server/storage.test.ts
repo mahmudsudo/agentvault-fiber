@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   addLedger, authenticateAgent, claimPayment, createAgent, createApproval,
   decideApproval, getApproval, getLedger, getPolicy, initializeStorage,
-  listAgents, listApprovals, persistent, revokeAgent, setPolicy, updatePayment,
+  listAgents, listApprovals, persistent, reserveDailyBudget, revokeAgent, setPolicy, updatePayment, updatePaymentRequest,
 } from "./storage.js";
 
 describe("AgentVault storage", () => {
@@ -33,6 +33,18 @@ describe("AgentVault storage", () => {
     const key = "storage-test-" + crypto.randomUUID();
     expect(await claimPayment(key, "fibt1invoice", "100", "merchant", null)).toBe(true);
     expect(await claimPayment(key, "fibt1invoice", "100", "merchant", null)).toBe(false);
+  });
+
+
+  it("reserves daily budget against pending and approval-queued requests", async () => {
+    const first = "budget-test-a-" + crypto.randomUUID();
+    const second = "budget-test-b-" + crypto.randomUUID();
+    await claimPayment(first, "fibt1invoice", "1000", "merchant", null);
+    expect(await reserveDailyBudget(first, 1500)).toBe(true);
+    await updatePaymentRequest(first, "approval_required");
+    await claimPayment(second, "fibt1invoice", "1000", "merchant", null);
+    expect(await reserveDailyBudget(second, 1500)).toBe(false);
+    await updatePaymentRequest(second, "blocked");
   });
 
   it("records and decides human approvals exactly once", async () => {
