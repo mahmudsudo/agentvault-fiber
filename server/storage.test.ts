@@ -33,6 +33,7 @@ describe("AgentVault storage", () => {
     const key = "storage-test-" + crypto.randomUUID();
     expect(await claimPayment(key, "fibt1invoice", "100", "merchant", null)).toBe(true);
     expect(await claimPayment(key, "fibt1invoice", "100", "merchant", null)).toBe(false);
+    await updatePaymentRequest(key, "blocked");
   });
 
 
@@ -55,6 +56,7 @@ describe("AgentVault storage", () => {
     expect(await decideApproval(approval.id, "approved")).toBe(true);
     expect(await decideApproval(approval.id, "rejected")).toBe(false);
     expect((await listApprovals()).some((item) => item.id === approval.id)).toBe(true);
+    await updatePaymentRequest(key, "rejected");
   });
 
   it("links a Fiber payment hash to its durable ledger event", async () => {
