@@ -15,6 +15,12 @@ import {
 
 type Actor = { kind: "owner" } | { kind: "agent"; id: string; name: string };
 const app = express();
+// Fiber WASM requires cross-origin isolation for SharedArrayBuffer workers.
+app.use((_req, res, next) => {
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+  next();
+});
 const allowedOrigins = (process.env.CORS_ORIGIN ?? "http://localhost:5173,http://127.0.0.1:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 
@@ -222,6 +228,63 @@ app.post("/api/invoices", ...credentialMutation, async (req, res) => {
     res.json({ invoiceAddress: result.invoiceAddress, paymentHash: result.invoice.data.paymentHash });
   } catch {
     res.status(502).json({ error: "Fiber invoice creation failed. Verify receiver node and network settings." });
+  }
+});
+
+app.post("/api/browser/authorize", ...credentialMutation, async (req, res) => {
+  const parsed = z.object({
+    invoice: z.string().trim().min(10).max(10_000),
+    amountShannons: z.string().regex(/^[0-9]+$/).max(30),
+    recipient: z.string().trim().min(1).max(128),
+    idempotencyKey: z.string().regex(/^browser:[0-9a-f-]{36}$/i),
+  }).safeParse(req.body);
+  if (!parsed.success || BigInt(parsed.success ? parsed.data.amountShannons : "0") <= 0n) {
+    return res.status(400).json({ error: "Invalid browser payment authorization request" });
+  }
+  const amount = Number(parsed.data.amountShannons);
+  if (!Number.isSafeInteger(amount)) return res.status(400).json({ error: "Payment amount exceeds the safe integer range" });
+  try {
+    const policy = await getPolicy();
+    const decision = evaluatePayment(policy, amount, parsed.data.recipient, await getSpentToday());
+    if (!decision.allowed) return res.status(403).json({ error: decision.reason });
+    if (amount >= policy.approvalThreshold) {
+      return res.status(403).json({ error: "This browser-executed payment reaches the human-approval threshold. Browser approval execution is not enabled yet; lower the payment amount or use the server-node approval flow." });
+    }
+    const claimed = await claimPayment(parsed.data.idempotencyKey, parsed.data.invoice, String(amount), parsed.data.recipient,
+      actor(res).kind === "agent" ? (actor(res) as Extract<Actor,{kind:"agent"}>).id : null);
+    if (!claimed) return res.status(409).json({ error: "This browser payment authorization key has already been used" });
+    const reserved = await reserveDailyBudget(parsed.data.idempotencyKey, policy.dailyLimit);
+    if (!reserved) {
+      await updatePaymentRequest(parsed.data.idempotencyKey, "blocked");
+      return res.status(403).json({ error: "Daily budget would be exceeded" });
+    }
+    await addLedger({
+      id: parsed.data.idempotencyKey, kind: "payment", amount: String(amount),
+      status: "pending", createdAt: new Date().toISOString(),
+      agentId: actor(res).kind === "agent" ? (actor(res) as Extract<Actor,{kind:"agent"}>).id : undefined,
+    });
+    await updatePaymentRequest(parsed.data.idempotencyKey, "browser_authorized");
+    return res.json({ status: "BrowserAuthorized", idempotencyKey: parsed.data.idempotencyKey, policy: decision });
+  } catch {
+    return res.status(503).json({ error: "Could not reserve browser payment against AgentVault policy" });
+  }
+});
+
+app.post("/api/browser/complete", ...credentialMutation, async (req, res) => {
+  const parsed = z.object({
+    idempotencyKey: z.string().regex(/^browser:[0-9a-f-]{36}$/i),
+    paymentHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+    status: z.enum(["Success", "Failed", "Created", "Inflight"]),
+    fee: z.string().max(80).optional(),
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid browser payment result" });
+  try {
+    const normalized = parsed.data.status === "Success" ? "success" : parsed.data.status.toLowerCase();
+    await updatePayment(parsed.data.idempotencyKey, normalized, parsed.data.paymentHash);
+    await updatePaymentRequest(parsed.data.idempotencyKey, normalized, parsed.data.paymentHash);
+    return res.json({ recorded: true, status: parsed.data.status, verification: "browser-reported" });
+  } catch {
+    return res.status(503).json({ error: "Could not record browser payment result" });
   }
 });
 
