@@ -96,7 +96,22 @@ export default function App() {
       });
       const result = await response.json();
       if (response.status === 202) {
-        setNotice("Payment submitted and still routing. It is not yet confirmed as paid.");
+        let finalStatus = result.status;
+        for (let attempt = 0; attempt < 30 && (finalStatus === "Created" || finalStatus === "Inflight"); attempt += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 2_000));
+          const statusResponse = await fetch("/api/payments/" + encodeURIComponent(result.paymentHash), {
+            headers: { authorization: "Bearer " + apiToken.trim() },
+          });
+          if (!statusResponse.ok) break;
+          const statusResult = await statusResponse.json();
+          finalStatus = statusResult.status;
+          if (finalStatus === "Failed") throw new Error(statusResult.failedError ?? "Fiber payment failed");
+        }
+        if (finalStatus === "Success") {
+          setNotice("Fiber payment confirmed: Success · " + result.paymentHash);
+        } else {
+          setNotice("Payment is still pending on Fiber. Check the activity feed and payment status before treating it as complete.");
+        }
       } else if (!response.ok) {
         throw new Error(result.error ?? "Payment failed");
       } else {
