@@ -22,7 +22,7 @@ export async function nodeStatus() {
 }
 
 export async function createInvoice(amountShannons: string, description: string) {
-  if (!/^\\d+$/.test(amountShannons) || BigInt(amountShannons) <= 0n) {
+  if (!/^[0-9]+$/.test(amountShannons) || BigInt(amountShannons) <= 0n) {
     throw new Error("Amount must be a positive integer in shannons");
   }
   const paymentPreimage =
