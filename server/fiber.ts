@@ -78,3 +78,16 @@ export async function payInvoice(invoice: string) {
     invoice: { amount: parsed.amount, currency: parsed.currency },
   };
 }
+
+export async function getPaymentStatus(paymentHash: string) {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(paymentHash)) {
+    throw new Error("Invalid Fiber payment hash");
+  }
+  const payment = await sdk().getPayment({ paymentHash });
+  return {
+    paymentHash: payment.paymentHash,
+    status: payment.status,
+    fee: payment.fee,
+    failedError: payment.failedError,
+  };
+}
