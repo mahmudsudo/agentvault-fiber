@@ -18,6 +18,9 @@ function payer(): FiberSDK {
 
 export async function nodeStatus() {
   const [receiveInfo, payInfo] = await Promise.all([receiver().getNodeInfo(), payer().getNodeInfo()]);
+  if (receiveInfo.pubkey.toLowerCase() === payInfo.pubkey.toLowerCase()) {
+    throw new Error("Receiver and payer must be separate Fiber node identities");
+  }
   return {
     connected: true,
     receiver: { version: receiveInfo.version, pubkey: receiveInfo.pubkey, peers: receiveInfo.peersCount, channels: receiveInfo.channelCount, pendingChannels: receiveInfo.pendingChannelCount },
@@ -94,5 +97,20 @@ export async function payInvoice(invoice: string) {
 export async function getPaymentStatus(paymentHash: string) {
   if (!/^0x[0-9a-fA-F]{64}$/.test(paymentHash)) throw new Error("Invalid Fiber payment hash");
   const payment = await payer().getPayment({ paymentHash });
-  return { paymentHash: payment.paymentHash, status: payment.status, fee: payment.fee, failedError: payment.failedError };
+  let receiverReceipt: string | undefined;
+  if (payment.status === "Success") {
+    try {
+      const receipt = await receiver().getInvoice({ paymentHash });
+      receiverReceipt = String(receipt.status);
+    } catch {
+      receiverReceipt = "unavailable";
+    }
+  }
+  return {
+    paymentHash: payment.paymentHash,
+    status: payment.status,
+    fee: payment.fee,
+    failedError: payment.failedError,
+    receiverReceipt,
+  };
 }
