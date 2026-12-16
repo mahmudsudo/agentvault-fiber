@@ -179,6 +179,10 @@ export async function updatePayment(identifier: string, status: string, paymentH
       "UPDATE payment_requests SET status=$2,payment_hash=COALESCE($3,payment_hash) WHERE idempotency_key=$1 OR payment_hash=$1",
       [identifier,status.toLowerCase(),paymentHash ?? null],
     );
+    await pool.query(
+      "UPDATE approvals SET status=CASE WHEN $2='success' THEN 'success' WHEN $2='failed' THEN 'failed' ELSE 'executing' END WHERE idempotency_key=$1 OR idempotency_key IN (SELECT idempotency_key FROM payment_requests WHERE payment_hash=$1)",
+      [identifier,status.toLowerCase()],
+    );
   } else {
     for (const row of fallback.ledger) {
       if (row.id === identifier || row.reference === identifier) {
@@ -190,6 +194,8 @@ export async function updatePayment(identifier: string, status: string, paymentH
       if (key === identifier || request.paymentHash === identifier) {
         request.status = status.toLowerCase();
         if (paymentHash) request.paymentHash = paymentHash;
+        const approval = [...fallback.approvals.values()].find((item) => item.idempotencyKey === key);
+        if (approval) approval.status = status.toLowerCase() === "success" || status.toLowerCase() === "failed" ? status.toLowerCase() : "executing";
       }
     }
   }
