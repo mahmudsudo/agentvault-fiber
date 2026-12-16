@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { FiberSDK } from "@ckb-ccc/fiber";
 
 const payerEndpoint = process.env.FIBER_PAYER_RPC_URL;
