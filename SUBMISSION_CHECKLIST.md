@@ -16,7 +16,7 @@ Deadline: **18 December 2026, 23:59 UTC (19 December 2026, 00:59 Africa/Lagos).*
 - [x] Technical breakdown, product summary, target audience, proposed business model, roadmap and go-to-market draft in HACKATHON_SUBMISSION.md.
 - [x] Two-node Fiber setup and real-payment smoke-test instructions.
 - [x] Demo recording runbook in DEMO_RUNBOOK.md.
-- [x] CI green on commit e3bac77172ef7d3aa16711dd317471fce4c4b397 (install, typecheck, build, tests).
+- [ ] Latest CI green after browser Fiber integration (the current run failed typecheck; a type fix has been pushed and must be rechecked).
 
 ## Must be completed by the project owner
 
@@ -29,9 +29,14 @@ Deadline: **18 December 2026, 23:59 UTC (19 December 2026, 00:59 Africa/Lagos).*
 - [ ] Make the repository accessible to hackathon judges as required by the campaign.
 - [ ] Review every answer in CKBoost for accuracy, then submit before the deadline and confirm the submission receipt/status.
 
-## Real Fiber proof — required before claiming end-to-end payment
+## Fiber demo evidence and remaining validation
 
-The hosted dashboard is deployed, but this repository does not yet contain evidence of a completed two-node Fiber payment. Do not call the payment flow live or successful until all checks below pass:
+- [x] Project owner completed a Testnet keysend in the standalone Fiber Browser Node Lab (success, zero fee). This proves that browser-node keysend worked in that lab only; it was not initiated by AgentVault and did not prove receiver invoice settlement.
+- [ ] Validate the AgentVault browser-WASM integration on the hosted origin: cross-origin isolation, start node, connect peer, open/ready channel, create invoice in a second profile, authorize and pay from payer profile, and confirm receiver invoice `Paid`.
+
+## Native two-node Fiber proof — required before claiming native end-to-end payment
+
+The hosted dashboard is deployed, but this repository does not yet contain evidence of a completed two-node invoice payment through AgentVault. Do not call the payment flow live or successful until all checks below pass:
 
 - [ ] Two distinct Fiber testnet nodes, with persistent data directories and separate identities.
 - [ ] Both nodes peer-connected and a channel in `ChannelReady` state on both sides.
@@ -42,7 +47,7 @@ The hosted dashboard is deployed, but this repository does not yet contain evide
 - [ ] Receiver node reports the matching invoice `Paid`.
 - [ ] Save the redacted payment hash/status evidence and record the actual run in the video.
 
-Follow FIBER_NODE_SETUP.md. The hosted Render service does not create Fiber nodes, fund wallets, create peers or provision channel liquidity. Do not expose unauthenticated Fiber RPC endpoints publicly.
+Follow FIBER_NODE_SETUP.md for native nodes or BROWSER_FIBER_SETUP.md for the experimental browser path. The hosted Render service does not fund wallets, create peers or provision channel liquidity. Do not expose unauthenticated Fiber RPC endpoints publicly.
 
 ## Suggested video sequence
 
@@ -55,7 +60,7 @@ Follow FIBER_NODE_SETUP.md. The hosted Render service does not create Fiber node
 7. Demonstrate an above-threshold human approval and the emergency pause.
 8. Close with the current limitations: unaudited prototype, caller-provided recipient labels, global rather than independent per-agent budgets, and no smart-contract custody.
 
-If the real Fiber payment cannot be completed before the deadline, record only what is actually working and explicitly identify the missing two-node settlement as incomplete. A dashboard-only recording does not satisfy the functional-demo requirement.
+If an AgentVault invoice payment cannot be completed before the deadline, show the standalone Browser Node Lab keysend only as separate Fiber Testnet evidence, not as an AgentVault payment. Record only what is actually working and explicitly identify the missing AgentVault settlement as incomplete. A dashboard-only recording does not satisfy the functional-demo requirement.
 
 ## Important security reminders
 
