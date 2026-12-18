@@ -2,3 +2,21 @@
 .credentials{margin:0 0 14px}.credentials input,.panel textarea{width:100%;padding:12px 13px;background:#080f1c;border:1px solid #ffffff1c;border-radius:7px;color:#e9edf7;font:13px 'DM Mono';resize:vertical}.credentials h2{margin-bottom:8px}.tokenwarning{display:block;margin-top:10px;color:#fbbf24;font-size:11px}.policycontent{margin-top:14px}@media(max-width:800px){.policycontent{grid-template-columns:1fr}}
 
 .storage-state{display:flex;align-items:center;gap:8px;margin-top:12px;color:#8391a7;font:10px 'DM Mono'}.storage-state span{width:7px;height:7px;border-radius:50%;background:#64748b}.agentlist{margin-top:18px}.agentrow,.approvalrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #ffffff10;font-size:12px}.agentrow>span{display:flex;align-items:center;gap:8px;flex:1;color:#d5deec}.agentrow b{font:10px 'DM Mono';color:#6ee7b7}.textbutton{background:transparent;border:0;color:#fbbf24;font-size:11px;cursor:pointer}.approvalrow>div{flex:1}.approvalrow b{display:block;color:#e5eaf3;font-size:12px}.approvalrow small{display:block;color:#8391a7;font-size:10px;margin-top:4px}.approvalrow .resume,.approvalrow .pause{display:flex;align-items:center;gap:5px;margin:0;padding:8px 10px}.panel textarea{line-height:1.5}.credentials{margin-bottom:14px}.policycontent{margin-top:14px}@media(max-width:600px){.approvalrow{flex-wrap:wrap}.approvalrow>div{flex-basis:100%}.agentrow{gap:7px}.agentrow>span{font-size:11px}}
+
+
+/* Browser-native Fiber panel */
+.browser-fiber-panel{margin:14px 0 18px;overflow:hidden}
+.browser-fiber-panel .browser-node-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
+.browser-node-meta>div{min-width:0;padding:12px;background:#080f1c;border:1px solid #ffffff12;border-radius:8px}
+.browser-node-meta small{display:block;margin-bottom:7px;color:#718098;font:9px 'DM Mono';letter-spacing:.08em}
+.browser-node-meta code{display:block;overflow-wrap:anywhere;color:#cbd5e1;font:10px/1.6 'DM Mono'}
+.browser-node-meta b{color:#dce6f5;font:11px 'DM Mono'}
+.browser-fiber-panel .hero-actions{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}
+.browser-fiber-panel .hero-actions button{display:flex;align-items:center;gap:7px}
+.browser-fiber-panel .content{margin-top:18px}
+.browser-fiber-panel .content>div{min-width:0;padding:15px;background:#0a1321;border:1px solid #ffffff10;border-radius:9px}
+.browser-fiber-panel .content input,.browser-fiber-panel textarea{width:100%;padding:11px 12px;background:#080f1c;border:1px solid #ffffff1c;border-radius:7px;color:#e9edf7;font:12px 'DM Mono'}
+.browser-fiber-panel .invoice button{margin:5px 7px 0 0}
+.browser-fiber-panel .notice{margin-top:14px;padding:12px 14px;border:1px solid #6ee7b733;border-radius:8px;background:#6ee7b70c;color:#c5f4e2;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.browser-fiber-panel>small.mutedtext{display:block;margin-top:12px}
+@media(max-width:800px){.browser-fiber-panel .browser-node-meta{grid-template-columns:1fr}.browser-fiber-panel .content{grid-template-columns:1fr}}
