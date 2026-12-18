@@ -9,7 +9,7 @@ import {
   Activity, ArrowDownToLine, ArrowUpRight, CheckCircle2, Copy, Link2, LockKeyhole, Play, RefreshCw, Wallet,
 } from "lucide-react";
 
-const ROUTER_PUBKEY = "0x02b6d4e3ab86a2ca2fad6fae0ecb2e1e559e0b911939872a90abdda6d20302be71";
+const ROUTER_PUBKEY = "0x02b6d4e3ab86a2ca2fad6fae0ecb2e1e559e0b911939872a90abdda6d20302be71" as `0x${string}`;
 const ROUTER_ADDRESS = "/dns4/bottle.fiber.channel/tcp/443/wss/p2p/QmXen3eUHhywmutEzydCsW4hXBoeVmdET2FJvMX69XJ1Eo";
 const CKB = 100_000_000n;
 
@@ -100,7 +100,7 @@ export default function BrowserFiberPanel({ apiToken }: Props) {
     try {
       const funding = "0x" + (499n * CKB).toString(16);
       const opened = await node.openChannel({ pubkey: ROUTER_PUBKEY, funding_amount: funding, public: true });
-      setNotice("Channel opening submitted. Wait for on-chain confirmation and CHANNEL_READY; refresh status to check progress. Channel ID: " + opened.channel_id);
+      setNotice("Channel opening submitted. Wait for on-chain confirmation and CHANNEL_READY; refresh status to check progress. Channel ID: " + opened.temporary_channel_id);
       await refreshNode();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not open the channel. Check your Testnet CKB balance and peer connection.");
@@ -116,9 +116,9 @@ export default function BrowserFiberPanel({ apiToken }: Props) {
       if (!Number.isFinite(value) || value <= 0 || !Number.isSafeInteger(value * Number(CKB))) {
         throw new Error("Enter a positive CKB amount with up to eight decimal places.");
       }
-      const preimage = "0x" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+      const preimage = ("0x" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")) as `0x${string}`;
       const result = await node.newInvoice({
-        amount: "0x" + BigInt(Math.round(value * Number(CKB))).toString(16),
+        amount: ("0x" + BigInt(Math.round(value * Number(CKB))).toString(16)) as `0x${string}`,
         currency: "Fibt",
         payment_preimage: preimage,
         description: description.slice(0, 120),
