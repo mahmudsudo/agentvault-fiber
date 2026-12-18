@@ -99,7 +99,7 @@ export default function BrowserFiberPanel({ apiToken }: Props) {
     if (!node) return;
     setBusy(true); setNotice("");
     try {
-      const funding = "0x" + (499n * CKB).toString(16);
+      const funding = ("0x" + (499n * CKB).toString(16)) as `0x${string}`;
       const opened = await node.openChannel({ pubkey: ROUTER_PUBKEY, funding_amount: funding, public: true });
       setNotice("Channel opening submitted. Wait for on-chain confirmation and CHANNEL_READY; refresh status to check progress. Channel ID: " + opened.temporary_channel_id);
       await refreshNode();
