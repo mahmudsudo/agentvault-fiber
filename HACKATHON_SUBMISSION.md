@@ -33,7 +33,7 @@ Fiber is the payment rail, not a decorative integration. AgentVault uses two Fib
 - The **receiver node** creates an amount-specific invoice and checks the receiver-side invoice receipt.
 - The **payer node** parses the invoice, submits the payment and polls Fiber's payment status.
 
-The two nodes need peer connectivity and a ready channel with sufficient directional liquidity. AgentVault never describes an API request or invoice as a completed payment: only Fiber's terminal `Success` result is treated as payer-confirmed settlement. The receiver invoice status is also checked in the live smoke test.
+For the native-node path, the two nodes need peer connectivity and a ready channel with sufficient directional liquidity. An experimental browser Fiber WASM path has also been added, but has not yet been proven end-to-end through AgentVault. AgentVault never describes an API request or invoice as a completed payment: only Fiber's terminal `Success` result is treated as payer-confirmed settlement. The receiver invoice status is also checked in the live smoke test.
 
 Fiber is useful here because it is designed for fast, low-cost off-chain payments over CKB payment channels. It can support frequent small payments between agents and paid services without requiring every interaction to be a separate on-chain transaction.
 
@@ -52,9 +52,9 @@ Fiber is useful here because it is designed for fast, low-cost off-chain payment
 
 ### What is working versus what still needs proof
 
-**Implemented in code:** API integration, policy evaluation, PostgreSQL schema and storage layer, credential authentication, approval workflow, dashboard flows and two-node channel/payment scripts.
+**Implemented in code:** API integration, policy evaluation, PostgreSQL schema and storage layer, credential authentication, approval workflow, dashboard flows and two-node channel/payment scripts. An experimental browser-native Fiber WASM panel is present; its live invoice/payment flow still needs validation.
 
-**Live status at submission preparation:** the hosted API health endpoint has been confirmed successful by the project owner, and GitHub Actions passed install, typecheck, production build and tests on commit `e3bac77172ef7d3aa16711dd317471fce4c4b397`. A real two-node testnet payment is **not yet evidenced**. Before describing the payment flow as demonstrated, record a funded two-node channel, payer status `Success`, and receiver invoice status `Paid`. The dashboard now rejects identical payer/receiver node identities and displays receiver receipt verification separately.
+**Live status at submission preparation:** the hosted API health endpoint has been confirmed successful by the project owner. The project owner separately completed a Testnet keysend in Fiber's Browser Node Lab; that was not an AgentVault-initiated payment and did not include receiver-invoice verification. A real two-node invoice payment through AgentVault is **not yet evidenced**. The latest browser-WASM code has not yet passed CI. Before describing the payment flow as demonstrated, record a funded two-node channel, payer status `Success`, and receiver invoice status `Paid`. The dashboard now rejects identical payer/receiver node identities and displays receiver receipt verification separately.
 
 **Known limitations:** recipient labels are caller-provided and are not yet cryptographically bound to the Fiber invoice payee. Agent-specific budgets are not yet independently configurable; the global policy applies to all agents. The app is unaudited and is not custody software.
 
@@ -111,7 +111,7 @@ Do not add a percentage surcharge to Fiber payments until routing fees, operatio
 
 - **Frontend:** React + Vite dashboard.
 - **API:** Node.js + Express + TypeScript.
-- **Payment rail:** official `@ckb-ccc/fiber` JavaScript SDK.
+- **Payment rail:** official `@ckb-ccc/fiber` JavaScript SDK for native RPC mode; experimental browser mode uses the community `@fiber-pay/sdk` wrapper with the Fiber WASM runtime.
 - **Persistence:** PostgreSQL.
 - **Authorization:** owner bearer secret and separately hashed/revocable agent tokens.
 - **Policy:** deterministic TypeScript checks; no LLM can modify policy.
@@ -138,8 +138,8 @@ Record a real session. Do not replace Fiber activity with mocked success states 
 
 ## Team
 
-- Team name: [Add team name]
-- Members: [Add names, roles and contact details]
+- Team name: [ENTER THE REGISTERED CKBOOST TEAM NAME]
+- Members: [ENTER THE EXACT CKBOOST MEMBER NAMES AND ROLES]
 - Project repository: https://github.com/mahmudsudo/agentvault-fiber
 - Hosted product: https://agentvault-qgdz.onrender.com/
 - API health: https://agentvault-qgdz.onrender.com/api/health (owner-confirmed successful)
