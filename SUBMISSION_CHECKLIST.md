@@ -16,7 +16,7 @@ Deadline: **18 December 2026, 23:59 UTC (19 December 2026, 00:59 Africa/Lagos).*
 - [x] Technical breakdown, product summary, target audience, proposed business model, roadmap and go-to-market draft in HACKATHON_SUBMISSION.md.
 - [x] Two-node Fiber setup and real-payment smoke-test instructions.
 - [x] Demo recording runbook in DEMO_RUNBOOK.md.
-- [ ] Latest CI green after browser Fiber integration (the current run failed typecheck; a type fix has been pushed and must be rechecked).
+- [x] GitHub Actions passed dependency install, TypeScript typecheck, production build and tests on commit `480fbf0b6ba6edb16fd9ecc712838c665dbbc87d`.
 
 ## Must be completed by the project owner
 
@@ -28,6 +28,7 @@ Deadline: **18 December 2026, 23:59 UTC (19 December 2026, 00:59 Africa/Lagos).*
 - [ ] Provide the hosted app URL and repository URL.
 - [ ] Make the repository accessible to hackathon judges as required by the campaign.
 - [ ] Review every answer in CKBoost for accuracy, then submit before the deadline and confirm the submission receipt/status.
+- [ ] If eligible, follow the campaign's post-hackathon process to claim up to $20 in AI tooling allowance; retain the relevant receipts.
 
 ## Fiber demo evidence and remaining validation
 
