@@ -5,7 +5,7 @@
 **Hosted demo:** https://agentvault-qgdz.onrender.com/  
 **Repository:** https://github.com/mahmudsudo/agentvault-fiber
 
-The hosted API health check has been confirmed successful. AgentVault now includes an experimental browser-native Fiber Testnet panel using Fiber WASM; it does not require a locally installed Fiber server. The original private-RPC integration remains available for operators who run native nodes.
+The hosted API health check has been confirmed successful. The dashboard includes an experimental browser-native Fiber Testnet panel alongside the original private-RPC integration. The browser path has not yet been validated end-to-end through AgentVault; treat it as experimental.
 
 AgentVault gives software agents narrowly scoped credentials to request Fiber payments. A deterministic policy engine applies spending limits, daily budgets and approval thresholds before the payer node is asked to route a payment. Humans retain control over exceptional payments.
 
@@ -16,7 +16,8 @@ AgentVault gives software agents narrowly scoped credentials to request Fiber pa
 ### Implemented in this repository
 
 - React dashboard served by the Express API.
-- Separate Fiber receiver and payer RPC clients. The receiver creates invoices; the payer parses and pays them.
+- Separate Fiber receiver and payer RPC clients for the native-node execution path.
+- Experimental browser Fiber WASM panel for starting a browser-owned Testnet node, creating invoices and requesting policy authorization before paying.
 - Fiber payment-status polling and receiver-side invoice receipt lookup after payer success.
 - PostgreSQL-backed policy, agent credentials, ledger, idempotency claims and approval records in production.
 - Independent, revocable agent API credentials. Only SHA-256 hashes of credentials are stored.
@@ -28,7 +29,7 @@ AgentVault gives software agents narrowly scoped credentials to request Fiber pa
 
 ### Not yet proven / not included
 
-- No real two-node payment has been executed by the maintainers in this repository yet. A connected testnet setup and successful payment are required before claiming an end-to-end live demo.
+- A project owner completed a Testnet keysend in the standalone Fiber Browser Node Lab. That transaction was not initiated by AgentVault and did not verify an invoice receiver. No completed two-node invoice payment through AgentVault is currently evidenced. The browser WASM path is newly integrated and still requires a full test.
 - Agent recipient labels are caller-supplied labels, not cryptographically verified Fiber payee identities. Do not treat the label allowlist as a strong identity control.
 - Agent limits currently inherit the global policy; independent per-agent spending ceilings and scoped recipient policies are a planned hardening step.
 - The local development fallback uses volatile in-memory state. Production refuses to start without PostgreSQL.
@@ -159,7 +160,20 @@ Owner routes require `Authorization: Bearer <API_ACCESS_TOKEN>`. Agent credentia
 
 See [BROWSER_FIBER_SETUP.md](./BROWSER_FIBER_SETUP.md) for browser WASM setup, recovery, funding, and policy-gated payment details. See [FIBER_NODE_SETUP.md](./FIBER_NODE_SETUP.md) for the original native-node/private-RPC setup.
 
-## Browser-native Fiber demo (no local Fiber server)\n\nThe dashboard's **Connect a browser Fiber node** panel starts Fiber WASM inside the current browser profile. It uses `@fiber-pay/sdk/browser` with the official Fiber WASM runtime, a password-derived identity, IndexedDB node storage, and a public Testnet WSS peer. The page must be served with COOP/COEP headers so `SharedArrayBuffer` is available.\n\n1. Open the hosted AgentVault dashboard over HTTPS.\n2. Enter a strong recovery password (12+ characters) and start the browser node. Reuse the same password on the same browser profile to recover the same identity.\n3. Fund the displayed Testnet address. This is a new identity on the AgentVault origin; it does not share the key or channel from `fiber.world`.\n4. Connect to the public Testnet router and open a channel. Wait for `CHANNEL_READY`.\n5. Use a second browser profile with a separate password/identity to create an invoice, then pay it from the first profile (or vice versa).\n6. The payer browser parses the invoice, requests AgentVault policy authorization, and only then calls Fiber `sendPayment`. The server records the result reported by the browser.\n\n**Trust boundary:** the browser holds the Fiber identity and executes the payment. The backend does not possess that key and cannot independently query the browser node. The current browser completion endpoint records a browser-reported status; it is not cryptographic proof of settlement. Verify the receiver's invoice is `Paid` before claiming end-to-end receipt. Browser payments at or above the configured human-approval threshold are currently rejected rather than silently bypassing approval. This browser path is an experimental user-operated execution flow, not a custody guarantee or a cryptographically enforced spending limit.\n\n## Two-node Fiber demo (native RPC)
+## Browser-native Fiber demo (no local Fiber server)
+
+The dashboard's **Connect a browser Fiber node** panel starts Fiber WASM inside the current browser profile. It uses the community `@fiber-pay/sdk/browser` wrapper with the `@nervosnetwork/fiber-js` WASM runtime, a password-derived identity, IndexedDB node storage, and a public Testnet WSS peer. This path is experimental and not yet validated end-to-end through AgentVault. The page must be served with COOP/COEP headers so `SharedArrayBuffer` is available.
+
+1. Open the hosted AgentVault dashboard over HTTPS.
+2. Enter a strong recovery password (12+ characters) and start the browser node. Reuse the same password on the same browser profile to recover the same identity.
+3. Fund the displayed Testnet address. This is a new identity on the AgentVault origin; it does not share the key or channel from `fiber.world`.
+4. Connect to the public Testnet router and open a channel. Wait for `CHANNEL_READY`.
+5. Use a second browser profile with a separate password/identity to create an invoice, then pay it from the first profile (or vice versa).
+6. The payer browser parses the invoice, requests AgentVault policy authorization, and only then calls Fiber `sendPayment`. The server records the result reported by the browser. This browser-side payment flow is not yet independently verified by the backend and must not be presented as completed settlement without receiver-side confirmation.
+
+**Trust boundary:** the browser holds the Fiber identity and executes the payment. The backend does not possess that key and cannot independently query the browser node. The current browser completion endpoint records a browser-reported status; it is not cryptographic proof of settlement. Verify the receiver's invoice is `Paid` before claiming end-to-end receipt. Browser payments at or above the configured human-approval threshold are currently rejected rather than silently bypassing approval. This browser path is an experimental user-operated execution flow, not a custody guarantee or a cryptographically enforced spending limit.
+
+## Two-node Fiber demo (native RPC)
 
 The SDK's documented two-party flow uses separate Fiber SDK clients: Bob creates an invoice and Alice pays it. A channel must reach `ChannelReady` before routing. The API maps this to:
 
@@ -201,7 +215,7 @@ npm run build
 npm test
 ```
 
-GitHub Actions runs these commands on Node.js 22 for pushes and pull requests to `main`. Local PostgreSQL can be started with `npm run db:up` and stopped with `npm run db:down`.
+GitHub Actions runs these commands on Node.js 22 for pushes and pull requests to `main`. Check the latest run before submission; the most recent verified status is not yet green. Local PostgreSQL can be started with `npm run db:up` and stopped with `npm run db:down`.
 
 ## Security and limitations
 
