@@ -58,3 +58,19 @@ Pause the vault and attempt a new payment. Show that policy blocks it before the
 - Git commit used for the recording.
 - Redacted environment/config summary (never include secrets).
 - Notes about any failures or manual setup steps.
+
+
+## Alternative browser-WASM recording (only after you validate it)
+
+The AgentVault browser panel is experimental. Do not record it as a successful AgentVault payment unless you have completed the full flow on the deployed AgentVault origin.
+
+1. Open the deployed app in a modern browser and confirm `window.crossOriginIsolated` is true in DevTools.
+2. Start a browser Fiber node with a strong recovery password. Keep the password private; do not show it on screen.
+3. Fund the AgentVault-origin Testnet address and connect to the public Testnet router.
+4. Open a channel and wait until the channel list explicitly reports `CHANNEL_READY`.
+5. In a second browser profile, start a separate identity, fund it, connect and create a fixed-amount invoice.
+6. Paste the receiver invoice into the payer profile. Enter the owner API token privately and submit a small payment below the approval threshold.
+7. Show payer status `Success`, then switch to the receiver profile and show invoice status `Paid`.
+8. Explain that the backend records browser-reported status and cannot independently query the browser-held node. This is a demo trust limitation, not a cryptographic policy guarantee.
+
+If the browser flow is not fully tested, record the native two-node flow instead. A keysend made separately in Fiber's Browser Node Lab is not an AgentVault payment and must be labeled as a separate Fiber test.
