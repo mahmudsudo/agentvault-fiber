@@ -37,7 +37,7 @@ Fiber is the payment rail, not a branding layer. AgentVault uses separate receiv
 - Independent, revocable agent API credentials; plaintext tokens are shown once and only hashes are stored.
 - Deterministic global spending policy: pause, per-payment limit, daily budget, recipient-label allowlist and human-approval threshold.
 - Owner-only policy, agent and approval administration.
-- Separate Fiber receiver and payer SDK clients, invoice creation/parsing, payment submission and status polling.
+- Separate Fiber receiver and payer SDK clients for native-node mode; experimental browser WASM node panel and policy-authorization flow (pending live validation).
 - Two-node channel setup helper and an end-to-end smoke test.
 - Dashboard rejects identical receiver and payer Fiber node identities and distinguishes payer success from receiver invoice receipt verification.
 
@@ -79,9 +79,9 @@ Pricing and any transaction fee require customer validation, cost modelling and 
 
 ## What is proven and what is not
 
-The hosted API health endpoint has been confirmed successful by the project owner. GitHub Actions passed install, typecheck, build and tests on commit `e3bac77172ef7d3aa16711dd317471fce4c4b397`.
+The hosted API health endpoint has been confirmed successful by the project owner. The project owner separately completed a Testnet keysend in the standalone Fiber Browser Node Lab. That payment was not executed by AgentVault and did not verify a receiver invoice. The experimental AgentVault browser-WASM integration has not yet passed CI or an end-to-end invoice test.
 
-**Not yet proven:** this repository does not yet contain evidence of a completed two-node Fiber testnet payment. A real payment demo requires two distinct funded testnet nodes, a peer connection, a channel in `ChannelReady`, sufficient liquidity, payer status `Success` and receiver invoice status `Paid`. The dashboard can be hosted without Fiber nodes, but a dashboard-only demo is not a completed Fiber payment demo.
+**Not yet proven:** this repository does not yet contain evidence of a completed two-node invoice payment executed through AgentVault. A real payment demo requires two distinct funded testnet nodes, a peer connection, a channel in `ChannelReady`, sufficient liquidity, payer status `Success` and receiver invoice status `Paid`. The dashboard can be hosted without Fiber nodes, but a dashboard-only demo is not a completed Fiber payment demo.
 
 ## Roadmap
 
@@ -94,7 +94,7 @@ The hosted API health endpoint has been confirmed successful by the project owne
 
 ## Team and demo fields — complete before submission
 
-- Team name: **[ENTER REGISTERED TEAM NAME]**
+- Team name: **[ENTER REGISTERED CKBOOST TEAM NAME]**
 - Team member(s), role(s): **[ENTER REAL MEMBER NAMES AND ROLES]**
 - Demo video (public or unlisted): **[PASTE RECORDED VIDEO URL]**
 - Real customer discovery findings: **[ADD ONLY IF ACTUALLY COMPLETED; OTHERWISE SAY NOT YET VALIDATED]**
