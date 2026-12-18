@@ -6,7 +6,7 @@ import {
   scriptToAddress,
 } from "@fiber-pay/sdk/browser";
 import {
-  Activity, ArrowDownToLine, ArrowUpRight, CheckCircle2, Copy, Link2, LockKeyhole, Play, RefreshCw, Wallet,
+  ArrowDownToLine, ArrowUpRight, Copy, Link2, Play, RefreshCw, Wallet,
 } from "lucide-react";
 
 const ROUTER_PUBKEY = "0x02b6d4e3ab86a2ca2fad6fae0ecb2e1e559e0b911939872a90abdda6d20302be71" as `0x${string}`;
@@ -69,6 +69,7 @@ export default function BrowserFiberPanel({ apiToken }: Props) {
       });
       node.on("stateChange", (state) => setNodeState(state));
       const info = await node.start({ password });
+      setPassword("");
       nodeRef.current = node;
       setPubkey(info.pubkey);
       setAddress(scriptToAddress(info.default_funding_lock_script, "testnet"));
